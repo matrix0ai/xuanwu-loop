@@ -1,73 +1,120 @@
-# RFC 0004: Workspace Persistence & Metadata Caching (.xuanwu)
+# RFC 0004: Persistence — Workspace `.xuanwu/` & Global `~/.xuanwu/`
 
 - **Status**: Draft
 - **Created**: 2026-03-29
-- **Revision**: 0.1
+- **Revision**: 0.3 (Point to RFC 0006 for LLM semantics — this RFC only *stores* values)
 
 ---
 
 ## 📖 Summary
 
-This RFC specifies the storage and lifecycle of application metadata within a workspace. To ensure cross-session stability and state recovery, **xuanwu (玄武)** will maintain a hidden `.xuanwu/` directory in the root of the user's project folder.
+**xuanwu (玄武)** uses two persistence layers:
+
+1. **Per-workspace** **`<workspace>/.xuanwu/`** — project metadata, tasks, and *which* CLI/LLM provider the workspace prefers.
+2. **Global** **`~/.xuanwu/settings.toml`** — machine-wide defaults for **LLM endpoints** (oMLX / Ollama URLs, optional API keys, default model names) and **last opened workspace** pointer.
+
+**Semantic details** of LLM bases, Bearer usage, health probes, and env names — **RFC 0006**. **AI Driver** behavior — **RFC 0005**. **RFC index** — **RFC 0001**.
+
+Environment variables, when set, **override** the global file for the corresponding keys (canonical list: **RFC 0006**).
 
 ---
 
-## 🏗 Storage Architecture
+## 🏗 Per-workspace: `<workspace>/.xuanwu/`
 
-### 1. The `.xuanwu/` Directory
-A local cache directory created automatically upon workspace initialization.
+Created during PTY spawn / onboarding as needed.
 
-### 2. File Schema
+### Files
 
 #### `session.json`
-Stores metadata about the current active terminal session.
+
+PTY session metadata (example):
+
 ```json
 {
-  "session_id": "main-001",
-  "created_at": "2026-03-29T01:32:00Z",
+  "session_id": "main",
+  "created_at": "2026-03-29T01:32:00+00:00",
   "cwd": "/path/to/project"
 }
 ```
 
-#### `tasks.json`
-Stores the current state of the task panel (cards, statuses, history).
-```json
-[
-  {
-    "id": "task-uuid",
-    "title": "Build PTY Bridge",
-    "status": "done",
-    "metadata": {}
-  }
-]
-```
+#### `task.toml`
+
+Task panel state is serialized to **TOML** (implementation uses `task.toml`, not `tasks.json`).
 
 #### `settings.toml`
-User-editable workspace preferences (also exposed in the in-app **工作区设置** panel). Controls which agent CLI the PTY tries first.
+
+Workspace preferences; edited by **工作区设置** and onboarding.
 
 ```toml
 # xuanwu workspace settings
 # preferred_cli: auto | cursor | claude | codex | shell
-#
+# llm_provider: auto | omlx | ollama
+
 preferred_cli = "auto"
+llm_provider = "auto"
 ```
 
----
-
-## 🛠 Features
-
-| Feature | Description |
+| Key | Meaning |
 | :--- | :--- |
-| **Auto-Initialization** | The Rust backend creates `.xuanwu/` during `spawn_session` if it is missing. |
-| **Atomic Writes** | Workspace data is synced to disk whenever a task is modified or the AI Driver takes an action. |
-| **Settings UI** | `get_workspace_settings` / `save_workspace_settings` read and write `settings.toml`. |
-| **ENV override** | 若进程环境变量 `XUANWU_PREFERRED_CLI` 非空且为合法值（`auto` / `cursor` / `claude` / `codex` / `shell`），则**覆盖**文件中的 `preferred_cli` 作为 PTY 生效值；无效值将记录 stderr 并回退到文件。 |
-| **Recovery** | (Future) On startup, if a `.xuanwu/` dir exists, the app prompts to "Restore previous session". |
+| `preferred_cli` | Order / choice for spawning agent CLIs (`auto` → Cursor → Claude → Codex, then shell). |
+| `llm_provider` | Which local backend family to try first for the AI Driver (`auto` prefers oMLX then Ollama, configurable). |
+
+**ENV overrides** (runtime only; file still saved from UI):
+
+- `XUANWU_PREFERRED_CLI` — overrides effective `preferred_cli`.
+- `XUANWU_LLM_PROVIDER` — overrides effective `llm_provider`.
 
 ---
 
-## 📅 Implementation Status
+## 🌐 Global: `~/.xuanwu/settings.toml`
 
-1.  **Backend Bridge**: Implemented `save_workspace_data` command in `lib.rs`.
-2.  **Session Tracking**: Implemented auto-creation of `session.json` on PTY spawn.
-3.  **Frontend Sync**: Task list synced via `save_workspace_data`; settings via `settings.toml` + settings overlay.
+Single file for **user-wide** xuanwu options. Opened from the app via command **`open_global_xuanwu_settings`** (creates parent dir + default file if missing, then opens in the default OS handler).
+
+### Schema (implemented)
+
+All optional except evolution of `last_workspace`:
+
+```toml
+# camelCase keys in JSON API map to snake_case in TOML via serde
+
+last_workspace = "/path/to/last/project"
+
+# oMLX (OpenAI-compatible)
+omlx_url = "http://127.0.0.1:8989"
+omlx_api_key = "..."       # optional Bearer
+omlx_model = "..."       # optional default model id
+
+# Ollama
+ollama_url = "http://127.0.0.1:11434"
+ollama_api_key = "..."   # optional (e.g. gateway)
+ollama_model = "..."     # optional default model name
+```
+
+**Tauri commands**: `get_global_settings`, `save_global_settings` (merge: only provided fields update; empty string clears a field).
+
+**LLM env overrides** (take precedence over this file):
+
+- oMLX: `XUANWU_OMLX_URL`, `XUANWU_OMLX_API_KEY`, `XUANWU_OMLX_MODEL`
+- Ollama: `XUANWU_OLLAMA_URL`, `XUANWU_OLLAMA_API_KEY`, `XUANWU_OLLAMA_MODEL`
+- Auto-approve threshold: `XUANWU_AI_DRIVER_AUTO_APPROVE_MIN_CONFIDENCE`
+
+---
+
+## 🛠 Feature matrix
+
+| Feature | Scope | Description |
+| :--- | :--- | :--- |
+| Auto-init | Workspace | `.xuanwu/` created when spawning PTY / saving settings. |
+| Tasks sync | Workspace | `save_workspace_data` / `get_workspace_data` ↔ `task.toml`. |
+| Workspace settings | Workspace | `get_workspace_settings` / `save_workspace_settings` + ENV merge for effective values. |
+| Global LLM + last workspace | Global | `get_global_settings` / `save_global_settings`; UI fieldsets + **open global TOML** button. |
+| Secrets | Global / env | API keys in plaintext TOML or env; prefer env for shared machines. |
+
+---
+
+## 📅 Implementation status
+
+1. Workspace `settings.toml` with `llm_provider` + ENV overrides — implemented.
+2. Global `~/.xuanwu/settings.toml` with oMLX / Ollama fields — implemented.
+3. `task.toml` persistence — implemented (`tasks.json` in earlier sketch superseded).
+4. **Recovery**: optional future prompt to restore last workspace from `last_workspace`.

@@ -22,8 +22,18 @@ export function Terminal({ workspacePath, preferredCli }: TerminalProps) {
 
     const xterm = new XTerm({
       theme: {
-        background: "#1e1e1e",
-        foreground: "#ffffff",
+        background: "#020617",
+        foreground: "#f8fafc",
+        cursor: "#fbbf24",
+        selectionBackground: "rgba(202, 138, 4, 0.3)",
+        black: '#0f172a',
+        red: '#ef4444',
+        green: '#22c55e',
+        yellow: '#eab308',
+        blue: '#3b82f6',
+        magenta: '#a855f7',
+        cyan: '#06b6d4',
+        white: '#f8fafc',
       },
       cursorBlink: true,
       fontFamily: "Fira Code, monospace",
@@ -100,8 +110,8 @@ export function Terminal({ workspacePath, preferredCli }: TerminalProps) {
       style={{
         width: "100%",
         height: "100%",
-        padding: "8px",
-        backgroundColor: "#1e1e1e",
+        padding: "16px",
+        backgroundColor: "transparent",
       }}
     />
   );

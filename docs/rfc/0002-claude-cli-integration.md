@@ -2,13 +2,15 @@
 
 - **Status**: Draft
 - **Created**: 2026-03-29
-- **Revision**: 0.1 (Integration Detail)
+- **Revision**: 0.3 (Cross-ref split: 0005 / 0006 / 0004)
 
 ---
 
 ## 📖 Summary
 
 This RFC specifies how **xuanwu (玄武)** will host and automate the **Claude CLI (`claude-code`)**. The goal is to provide a native PTY environment for Claude while using our internal **AI Driver** to intercept and auto-approve Claude's terminal actions.
+
+**AI Driver agent** (observe → decide → automate, task queue, log) — **RFC 0005**. **Local LLM HTTP** (oMLX, Ollama, auth, health) — **RFC 0006**. **Persistence** (`~/.xuanwu`, workspace `.xuanwu`) — **RFC 0004**. **PTY / IPC shell** — **RFC 0001** only. This RFC focuses on **Claude-specific** TUI, layout, and regex behavior.
 
 ### Multi-CLI rollout order
 

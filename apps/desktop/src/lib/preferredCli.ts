@@ -5,7 +5,7 @@ import {
   CURSOR_CLI_COMMAND,
 } from "./cliCommands";
 
-/** 依次尝试 Claude → Cursor → Codex，再退回系统 shell */
+/** 依次尝试 Cursor → Claude → Codex，再退回系统 shell（与 RFC 0002 产品顺序一致） */
 export const PREFERRED_CLI_AUTO = "auto";
 
 export const PREFERRED_CLI_CURSOR = "cursor";
@@ -31,7 +31,7 @@ export const PREFERRED_CLI_OPTIONS: ReadonlyArray<{
   {
     value: PREFERRED_CLI_AUTO,
     label: "自动（推荐）",
-    description: "依次尝试 Claude → Cursor → Codex，全部失败则打开系统 shell",
+    description: "依次尝试 Cursor → Claude → Codex，全部失败则打开系统 shell",
   },
   {
     value: PREFERRED_CLI_CLAUDE,

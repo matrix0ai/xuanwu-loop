@@ -4,12 +4,22 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
-use tauri::{Emitter, Runtime, Window};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, Runtime, Window};
+use tauri_plugin_opener::OpenerExt;
 
+mod global_settings;
+mod ai_driver;
 mod workspace_settings;
 
 use workspace_settings::WorkspaceSettingsSnapshot;
+
+/// 同一终端会话内 AI Driver 触发最小间隔，避免重复打 LLM。
+const AI_DRIVER_DEBOUNCE: Duration = Duration::from_secs(4);
+
+static AI_DRIVER_LAST_FIRE: LazyLock<Mutex<HashMap<String, Instant>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[derive(Default)]
 pub struct SessionManager {
@@ -36,6 +46,10 @@ struct AIDriverMsg {
     pub session_id: String,
     pub thought: String,
     pub action: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backend: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_replied: Option<bool>,
 }
 
 #[tauri::command]
@@ -90,7 +104,14 @@ async fn spawn_session<R: Runtime>(
     }
 
     let session_id = window_label.clone();
-    
+
+    let cwd_str = cwd.clone().unwrap_or_else(|| ".".to_string());
+    let effective_llm_for_ai = workspace_settings::read_settings_snapshot(&cwd_str)
+        .map(|s| s.effective_llm_provider)
+        .unwrap_or_else(|_| "auto".to_string());
+    let app_handle = window.app_handle().clone();
+    let sessions_for_ai = state.sessions.clone();
+
     // Persist session metadata
     if let Some(ref path) = cwd {
         let x_dir = Path::new(path).join(".xuanwu");
@@ -123,8 +144,9 @@ async fn spawn_session<R: Runtime>(
                         if let Some(sess_arc) = session_weak.upgrade() {
                             if let Ok(mut sess) = sess_arc.lock() {
                                 sess.buffer.extend_from_slice(data_bytes);
-                                if sess.buffer.len() > 2048 {
-                                    let start = sess.buffer.len() - 2048;
+                                const SESSION_TAIL_CAP: usize = 8192;
+                                if sess.buffer.len() > SESSION_TAIL_CAP {
+                                    let start = sess.buffer.len() - SESSION_TAIL_CAP;
                                     sess.buffer.drain(0..start);
                                 }
                             }
@@ -142,14 +164,90 @@ async fn spawn_session<R: Runtime>(
                         },
                     );
 
-                    // 3. AI Driver Pattern Matching
+                    // 3. AI Driver：确认类提示 → oMLX（OpenAI 兼容）/ Ollama 推理，可选自动 y
                     if p_question.is_match(&data_str) {
-                        let msg = AIDriverMsg {
+                        {
+                            let mut map = AI_DRIVER_LAST_FIRE.lock().unwrap();
+                            let now = Instant::now();
+                            if let Some(prev) = map.get(&session_id) {
+                                if now.duration_since(*prev) < AI_DRIVER_DEBOUNCE {
+                                    continue;
+                                }
+                            }
+                            map.insert(session_id.clone(), now);
+                        }
+
+                        let terminal_tail =
+                            if let Some(sess_arc) = session_weak.upgrade() {
+                                if let Ok(sess) = sess_arc.lock() {
+                                    let s = String::from_utf8_lossy(&sess.buffer);
+                                    s.chars()
+                                        .rev()
+                                        .take(4000)
+                                        .collect::<String>()
+                                        .chars()
+                                        .rev()
+                                        .collect()
+                                } else {
+                                    String::new()
+                                }
+                            } else {
+                                String::new()
+                            };
+
+                        let matched_fragment = data_str // 当前读块中的提示片段
+                            .trim()
+                            .replace('\n', " ")
+                            .chars()
+                            .rev()
+                            .take(400)
+                            .collect::<String>()
+                            .chars()
+                            .rev()
+                            .collect::<String>();
+
+                        let pending = AIDriverMsg {
                             session_id: session_id.clone(),
-                            thought: format!("Detected terminal prompt in session {}. Analyzing...", session_id),
-                            action: "PATTERN_MATCH: QUESTION".to_string(),
+                            thought: "检测到交互式确认，正在请求本地 LLM（oMLX / Ollama）…".to_string(),
+                            action: "LLM_PENDING".to_string(),
+                            backend: None,
+                            auto_replied: None,
                         };
-                        let _ = window_clone.emit("ai_driver_msg", msg);
+                        let _ = window_clone.emit("ai_driver_msg", pending);
+
+                        let app = app_handle.clone();
+                        let label = session_id.clone();
+                        let sessions = sessions_for_ai.clone();
+                        let llm_eff = effective_llm_for_ai.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let outcome = ai_driver::run_terminal_decision(
+                                &llm_eff,
+                                &terminal_tail,
+                                &matched_fragment,
+                            )
+                            .await;
+                            let auto = outcome.auto_replied;
+                            let _ = app.emit(
+                                "ai_driver_msg",
+                                AIDriverMsg {
+                                    session_id: label.clone(),
+                                    thought: outcome.thought,
+                                    action: outcome.action,
+                                    backend: outcome.backend,
+                                    auto_replied: Some(outcome.auto_replied),
+                                },
+                            );
+                            if auto {
+                                if let Ok(map) = sessions.lock() {
+                                    if let Some(sess) = map.get(&label) {
+                                        if let Ok(mut s) = sess.lock() {
+                                            let _ = s.writer.write_all(b"y\n");
+                                            let _ = s.writer.flush();
+                                        }
+                                    }
+                                }
+                            }
+                        });
                     }
                 }
                 Ok(_) => break, // EOF
@@ -238,6 +336,11 @@ async fn get_workspace_settings(cwd: String) -> Result<WorkspaceSettingsSnapshot
 }
 
 #[tauri::command]
+async fn ai_driver_llm_health() -> Result<Vec<ai_driver::LlmHealthEntry>, String> {
+    Ok(ai_driver::probe_all_llm_backends().await)
+}
+
+#[tauri::command]
 async fn save_workspace_settings(
     cwd: String,
     preferredCli: String,
@@ -246,99 +349,34 @@ async fn save_workspace_settings(
     workspace_settings::write_settings(&cwd, &preferredCli, &llmProvider)
 }
 
-#[derive(Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct GlobalSettings {
-    pub last_workspace: Option<String>,
-}
+pub use global_settings::GlobalSettings;
 
 #[tauri::command]
 async fn get_global_settings() -> Result<GlobalSettings, String> {
-    let home_dir = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_else(|_| ".".into());
-    let path = Path::new(&home_dir).join(".xuanwu").join("settings.toml");
-    if let Ok(raw) = std::fs::read_to_string(&path) {
-        if let Ok(parsed) = toml::from_str(&raw) {
-            return Ok(parsed);
-        }
-    }
-    Ok(GlobalSettings::default())
+    Ok(global_settings::read_disk())
 }
 
 #[tauri::command]
-async fn save_global_settings(last_workspace: String) -> Result<(), String> {
-    let home_dir = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_else(|_| ".".into());
-    let x_dir = Path::new(&home_dir).join(".xuanwu");
-    let _ = std::fs::create_dir_all(&x_dir);
-    let path = x_dir.join("settings.toml");
-    
-    let mut settings = get_global_settings().await.unwrap_or_default();
-    settings.last_workspace = Some(last_workspace);
-    
-    if let Ok(toml_content) = toml::to_string_pretty(&settings) {
-        let _ = std::fs::write(&path, toml_content);
-    }
-    Ok(())
+async fn save_global_settings(input: global_settings::SaveGlobalSettingsInput) -> Result<(), String> {
+    let base = global_settings::read_disk();
+    let merged = global_settings::merge_into(base, &input);
+    global_settings::write_disk(&merged)
 }
 
-#[derive(Serialize, Deserialize)]
-pub struct FileInfo {
-    pub name: String,
-    pub is_dir: bool,
-    pub path: String,
-}
-
+/// 在用户默认编辑器中打开 `~/.xuanwu/settings.toml`；若目录或文件不存在则先创建并写入默认结构。
 #[tauri::command]
-async fn list_files(cwd: String) -> Result<Vec<FileInfo>, String> {
-    let path = Path::new(&cwd);
-    if !path.exists() { return Err("Path not found".into()); }
-    
-    let entries = std::fs::read_dir(path).map_err(|e| e.to_string())?;
-    let mut files = Vec::new();
-    for entry in entries {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let metadata = entry.metadata().map_err(|e| e.to_string())?;
-        files.push(FileInfo {
-            name: entry.file_name().to_string_lossy().to_string(),
-            is_dir: metadata.is_dir(),
-            path: entry.path().to_string_lossy().to_string(),
-        });
+fn open_global_xuanwu_settings(app: AppHandle) -> Result<(), String> {
+    let path = global_settings::settings_path()?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    // Sort directories first
-    files.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then(a.name.cmp(&b.name)));
-    Ok(files)
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct GitStatus {
-    pub branch: String,
-    pub modified: Vec<String>,
-}
-
-#[tauri::command]
-async fn get_git_status(cwd: String) -> Result<GitStatus, String> {
-    use std::process::Command;
-    
-    // Get Branch
-    let branch_out = Command::new("git")
-        .args(["rev-parse", "--abbrev-ref", "HEAD"])
-        .current_dir(&cwd)
-        .output()
-        .map_err(|e| e.to_string())?;
-    let branch = String::from_utf8_lossy(&branch_out.stdout).trim().to_string();
-
-    // Get modified files
-    let status_out = Command::new("git")
-        .args(["status", "--porcelain"])
-        .current_dir(&cwd)
-        .output()
-        .map_err(|e| e.to_string())?;
-    let status_str = String::from_utf8_lossy(&status_out.stdout);
-    let modified: Vec<String> = status_str
-        .lines()
-        .map(|l| l.to_string())
-        .collect();
-
-    Ok(GitStatus { branch, modified })
+    if !path.exists() {
+        global_settings::write_disk(&GlobalSettings::default())?;
+    }
+    let path_str = path.to_string_lossy().to_string();
+    app.opener()
+        .open_path(path_str, None::<&str>)
+        .map_err(|e| format!("无法打开全局设置文件: {e}"))
 }
 
 #[derive(Serialize)]
@@ -423,9 +461,11 @@ pub fn run() {
             save_workspace_data,
             get_workspace_data,
             get_workspace_settings,
+            ai_driver_llm_health,
             save_workspace_settings,
             get_global_settings,
             save_global_settings,
+            open_global_xuanwu_settings,
             list_files,
             get_git_status
         ])

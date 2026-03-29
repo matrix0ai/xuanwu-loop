@@ -8,6 +8,12 @@ import { WorkspaceSettingsPanel } from "./components/WorkspaceSettingsPanel";
 import { WorkspaceOnboardingSelection } from "./components/WorkspaceOnboardingSelection";
 import { PREFERRED_CLI_AUTO, PreferredCliValue } from "./lib/preferredCli";
 import { LLM_PROVIDER_AUTO, LlmProviderValue } from "./lib/llmProviders";
+import {
+  formatLlmStatusLine,
+  type LlmHealthEntry,
+} from "./lib/aiDriverHealth";
+import type { GlobalSettings } from "./lib/globalSettings";
+import { CMD_OPEN_GLOBAL_XUANWU_SETTINGS } from "./lib/tauriCommands";
 
 import "./App.css";
 
@@ -43,11 +49,12 @@ function App() {
   const [onboardingError, setOnboardingError] = useState<string | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [isInitializing, setIsInitializing] = useState(true);
+  const [llmHealth, setLlmHealth] = useState<LlmHealthEntry[]>([]);
 
   useEffect(() => {
     const initGlobal = async () => {
       try {
-        const global = await invoke<{ lastWorkspace: string | null }>("get_global_settings");
+        const global = await invoke<GlobalSettings>("get_global_settings");
         if (global.lastWorkspace) {
           const snap = await refreshWorkspaceSettings(global.lastWorkspace);
           if (snap.settingsExists) {
@@ -110,7 +117,7 @@ function App() {
     setWorkspacePath(path);
     setTerminalEpoch(0);
     try {
-      await invoke("save_global_settings", { lastWorkspace: path });
+      await invoke("save_global_settings", { lastWorkspace: path } satisfies GlobalSettings);
     } catch (e) {
       console.error("Failed to save global settings", e);
     }
@@ -132,6 +139,34 @@ function App() {
       syncData();
     }
   }, [tasks, workspacePath]);
+
+  /** 周期探测 oMLX（OpenAI 兼容）与 Ollama 是否可达，供 AI Driver 状态栏使用。 */
+  useEffect(() => {
+    if (!workspacePath) {
+      setLlmHealth([]);
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const rows = await invoke<LlmHealthEntry[]>("ai_driver_llm_health");
+        if (!cancelled) {
+          setLlmHealth(rows);
+        }
+      } catch (e) {
+        console.error("ai_driver_llm_health 失败:", e);
+        if (!cancelled) {
+          setLlmHealth([]);
+        }
+      }
+    };
+    void poll();
+    const id = window.setInterval(() => void poll(), 20_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [workspacePath]);
 
   const handleOpenFolder = async () => {
     try {
@@ -213,6 +248,17 @@ function App() {
             <span>Initialize Workspace</span>
             <div className="btn-glow"></div>
           </button>
+          <button
+            type="button"
+            className="onboarding-global-link"
+            onClick={() => {
+              void invoke(CMD_OPEN_GLOBAL_XUANWU_SETTINGS).catch((err) =>
+                console.error("打开全局 xuanwu 设置失败:", err)
+              );
+            }}
+          >
+            打开全局 settings.toml（oMLX / Ollama 等）
+          </button>
         </div>
       </div>
     );
@@ -267,7 +313,15 @@ function App() {
 
           <footer className="ai-driver-status">
             <span>AI Driver: Active</span>
-            <span>Local LLM: {effectiveLlmProvider === 'auto' ? 'oMLX (Prioritized)' : effectiveLlmProvider} (Connected)</span>
+            <span title={llmHealth.map((h) => `${h.provider}: ${h.detail}`).join("\n")}>
+              本地 LLM: {formatLlmStatusLine(llmHealth)}
+              {` · 策略: ${
+                effectiveLlmProvider === LLM_PROVIDER_AUTO
+                  ? "自动（oMLX → Ollama）"
+                  : effectiveLlmProvider
+              }`}
+              {llmEnvOverrideActive ? " [ENV 覆盖]" : ""}
+            </span>
           </footer>
         </div>
       </main>

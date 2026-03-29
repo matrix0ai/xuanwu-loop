@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { CMD_OPEN_GLOBAL_XUANWU_SETTINGS } from "../lib/tauriCommands";
 
 interface FileInfo {
   name: string;
@@ -21,120 +22,235 @@ interface SidebarProps {
   onOpenSettings: () => void;
 }
 
-export function Sidebar({ 
-  workspacePath, 
-  effectivePreferredCli, 
-  effectiveLlmProvider, 
-  cliEnvOverrideActive, 
-  llmEnvOverrideActive, 
-  onOpenSettings 
+// Extension → color mapping
+const EXT_COLOR: Record<string, string> = {
+  ts: "#3b82f6", tsx: "#61dafb", js: "#fbbf24", jsx: "#f0db4f",
+  rs: "#f97316", toml: "#f59e0b", json: "#94a3b8", css: "#a78bfa",
+  md: "#64748b", html: "#f87171", svg: "#22c55e",
+  png: "#ec4899", jpg: "#ec4899", gif: "#ec4899",
+  lock: "#475569", sh: "#22c55e", yaml: "#f59e0b", yml: "#f59e0b",
+};
+
+function extColor(name: string): string {
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  return EXT_COLOR[ext] ?? "#64748b";
+}
+
+// ------- SVG Icons -------
+const IconFolder = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+    <path d="M1 4a1 1 0 011-1h4.586A1 1 0 017.293 3.293L8 4h6a1 1 0 011 1v7a1 1 0 01-1 1H2a1 1 0 01-1-1V4z" />
+  </svg>
+);
+const IconFolderOpen = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+    <path d="M1 4a1 1 0 011-1h4.586A1 1 0 017.293 3.293L8 4h6a1 1 0 011 1v1H1V4z" opacity="0.9" />
+    <path d="M1 7h14l-1.5 6H2.5L1 7z" opacity="0.75" />
+  </svg>
+);
+const IconFile = ({ name }: { name: string }) => (
+  <svg width="13" height="13" viewBox="0 0 16 16" fill={extColor(name)}>
+    <path d="M4 1h6.414L13 3.586V14a1 1 0 01-1 1H4a1 1 0 01-1-1V2a1 1 0 011-1z" opacity="0.85" />
+    <path d="M10 1l3 3h-2.5A.5.5 0 0110 3.5V1z" fill="white" opacity="0.25" />
+  </svg>
+);
+const IconChevron = ({ open }: { open: boolean }) => (
+  <svg
+    width="10" height="10" viewBox="0 0 10 10" fill="currentColor"
+    style={{ transform: open ? "rotate(90deg)" : "rotate(0deg)", transition: "transform 0.15s ease" }}
+  >
+    <path d="M3 2l4 3-4 3V2z" />
+  </svg>
+);
+const IconRefresh = () => (
+  <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+    <path d="M14 8A6 6 0 112.022 9H4a4 4 0 107.938-2H14V3l-3 3 3 3V6z" />
+  </svg>
+);
+
+// ------- Recursive file tree node -------
+function TreeNode({ item, depth }: { item: FileInfo; depth: number }) {
+  const [children, setChildren] = useState<FileInfo[] | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const toggle = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!item.isDir) return;
+    if (!expanded && children === null) {
+      setLoading(true);
+      try {
+        const result = await invoke<FileInfo[]>("list_files", { cwd: item.path });
+        setChildren(result);
+      } catch {}
+      setLoading(false);
+    }
+    setExpanded((v) => !v);
+  };
+
+  return (
+    <div>
+      <div
+        className={`tree-row ${item.isDir ? "tree-dir" : "tree-file"}`}
+        style={{ paddingLeft: `${depth * 14 + 4}px` }}
+        onClick={toggle}
+        title={item.path}
+      >
+        {/* indent guides */}
+        {Array.from({ length: depth }).map((_, i) => (
+          <span key={i} className="tree-guide" style={{ left: `${i * 14 + 11}px` }} />
+        ))}
+
+        {/* chevron — hidden for files */}
+        <span className={`tree-chevron ${item.isDir ? "" : "tree-chevron-invis"}`}>
+          {loading ? <span style={{ fontSize: 9 }}>·</span> : <IconChevron open={expanded} />}
+        </span>
+
+        {/* icon */}
+        <span className="tree-icon" style={{ color: item.isDir ? "#fbbf24" : undefined }}>
+          {item.isDir
+            ? expanded ? <IconFolderOpen /> : <IconFolder />
+            : <IconFile name={item.name} />}
+        </span>
+
+        {/* label */}
+        <span className={`tree-label ${item.isDir ? "tree-label-dir" : ""}`}>{item.name}</span>
+      </div>
+
+      {expanded && children !== null && (
+        <div>
+          {children.length === 0
+            ? <div className="tree-empty" style={{ paddingLeft: `${(depth + 1) * 14 + 4}px` }}>empty</div>
+            : children.map((c) => <TreeNode key={c.path} item={c} depth={depth + 1} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ------- Sidebar -------
+export function Sidebar({
+  workspacePath,
+  effectivePreferredCli,
+  effectiveLlmProvider,
+  cliEnvOverrideActive,
+  llmEnvOverrideActive,
+  onOpenSettings,
 }: SidebarProps) {
   const [files, setFiles] = useState<FileInfo[]>([]);
   const [git, setGit] = useState<GitStatus | null>(null);
   const [loading, setLoading] = useState(false);
 
   const refreshFiles = async () => {
+    setLoading(true);
     try {
-      const result = await invoke<FileInfo[]>("list_files", { cwd: workspacePath });
-      setFiles(result);
-    } catch (e) {
-      console.error("Failed to list files:", e);
-    }
+      const r = await invoke<FileInfo[]>("list_files", { cwd: workspacePath });
+      setFiles(r);
+    } catch {}
+    setLoading(false);
   };
 
   const refreshGit = async () => {
     try {
-      const result = await invoke<GitStatus>("get_git_status", { cwd: workspacePath });
-      setGit(result);
-    } catch (e) {
-      console.error("Failed to get git status:", e);
-    }
+      const r = await invoke<GitStatus>("get_git_status", { cwd: workspacePath });
+      setGit(r);
+    } catch {}
   };
 
   useEffect(() => {
-    setLoading(true);
-    const loadAll = async () => {
-      await Promise.all([refreshFiles(), refreshGit()]);
-      setLoading(false);
-    };
-    loadAll();
-
-    // Auto refresh git every 10s
-    const timer = setInterval(refreshGit, 10000);
-    return () => clearInterval(timer);
+    refreshFiles();
+    refreshGit();
+    const t = setInterval(refreshGit, 10000);
+    return () => clearInterval(t);
   }, [workspacePath]);
 
-  const basename = workspacePath.split(/[\\/]/).pop() || workspacePath;
+  const basename = workspacePath.split(/[/\\]/).pop() || workspacePath;
 
   return (
     <aside className="sidebar">
-      {/* Top: Workspace Info */}
-      <div className="sidebar-section workspace-info">
-        <div className="section-header">
-          <span className="icon">📁</span>
-          <h3>{basename}</h3>
-        </div>
-        <div className="path-display" title={workspacePath}>
-          {workspacePath}
-        </div>
-      </div>
-
-      {/* Middle: File Tree */}
-      <div className="sidebar-section file-explorer">
-        <div className="section-header">
-          <span>文件列表</span>
-          <button className="refresh-btn" onClick={refreshFiles} title="刷新文件">
-            ↻
+      {/* ── Workspace header ── */}
+      <div className="sb-workspace">
+        <div className="sb-ws-title">
+          <span className="sb-ws-dot" />
+          <span className="sb-ws-name">{basename}</span>
+          <button className="sb-icon-btn" onClick={refreshFiles} title="Refresh files">
+            <IconRefresh />
           </button>
         </div>
-        <div className="file-list">
-          {loading ? (
-            <div className="sidebar-loading">正在读取目录...</div>
-          ) : (
-            files.map((f) => (
-              <div key={f.path} className={`file-item ${f.isDir ? "directory" : "file"}`}>
-                <span className="file-icon">{f.isDir ? "📂" : "📄"}</span>
-                <span className="file-name">{f.name}</span>
-              </div>
-            ))
-          )}
+        <div className="sb-ws-path" title={workspacePath}>{workspacePath}</div>
+      </div>
+
+      {/* ── Explorer ── */}
+      <div className="sb-section sb-explorer">
+        <div className="sb-section-label">
+          <span className="sb-section-title">EXPLORER</span>
+        </div>
+        <div className="sb-tree-wrap">
+          {loading
+            ? <div className="sb-loading">Loading...</div>
+            : files.map((f) => <TreeNode key={f.path} item={f} depth={0} />)
+          }
         </div>
       </div>
 
-      {/* Bottom: Git Status */}
-      <div className="sidebar-section git-status">
-        <div className="section-header">
-          <span>Git 状态</span>
-          {git && <span className="branch-tag">{git.branch}</span>}
+      {/* ── Git ── */}
+      {git && (
+        <div className="sb-section sb-git">
+          <div className="sb-section-label">
+            <span className="sb-section-title">SOURCE CONTROL</span>
+            <span className="sb-branch">⎇ {git.branch}</span>
+          </div>
+          <div className="sb-git-list">
+            {git.modified.length > 0 ? (
+              git.modified.slice(0, 12).map((m, i) => {
+                const letter = m[0]?.toLowerCase() ?? "?";
+                return (
+                  <div key={i} className="sb-git-item">
+                    <span className={`sb-git-badge sb-git-${letter}`}>{m.substring(0, 2).trim()}</span>
+                    <span className="sb-git-path">{m.substring(3)}</span>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="sb-git-clean">✓ No changes</div>
+            )}
+          </div>
         </div>
-        <div className="git-changes">
-          {git && git.modified.length > 0 ? (
-            git.modified.map((m, i) => (
-              <div key={i} className="git-item">
-                <span className="change-tag">{m.substring(0, 2)}</span>
-                <span className="change-path">{m.substring(3)}</span>
-              </div>
-            ))
-          ) : (
-            <div className="git-clean">无未提交更改</div>
-          )}
-        </div>
-      </div>
+      )}
 
-      <div className="sidebar-settings">
-        <div className="setting-badge-group">
-          <p className="path-label">终端 CLI</p>
-          <code className="path-value preferred-cli-badge">{effectivePreferredCli}</code>
-          {cliEnvOverrideActive && <span className="env-override-chip">ENV</span>}
+      {/* ── Footer settings ── */}
+      <div className="sb-footer">
+        <div className="sb-footer-actions">
+          <button
+            type="button"
+            className="sb-global-btn"
+            title="~/.xuanwu/settings.toml"
+            onClick={() => {
+              void invoke(CMD_OPEN_GLOBAL_XUANWU_SETTINGS).catch((err) =>
+                console.error("打开全局 xuanwu 设置失败:", err)
+              );
+            }}
+          >
+            全局配置
+          </button>
+          <button type="button" className="sb-settings-btn" onClick={onOpenSettings}>
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M8 5a3 3 0 100 6A3 3 0 008 5zm0 1.5a1.5 1.5 0 110 3 1.5 1.5 0 010-3z"/>
+              <path d="M8 1a7 7 0 100 14A7 7 0 008 1zM2.12 8a5.88 5.88 0 0111.76 0 5.88 5.88 0 01-11.76 0z" opacity="0.5"/>
+            </svg>
+            工作区
+          </button>
         </div>
-        <div className="setting-badge-group">
-          <p className="path-label">LLM 后端</p>
-          <code className="path-value llm-provider-badge">{effectiveLlmProvider}</code>
-          {llmEnvOverrideActive && <span className="env-override-chip">ENV</span>}
+        <div className="sb-env-row">
+          <span className="sb-env-key">CLI</span>
+          <code className="sb-env-val">{effectivePreferredCli}</code>
+          {cliEnvOverrideActive && <span className="sb-env-badge">ENV</span>}
         </div>
-        <button type="button" className="settings-open-btn" onClick={onOpenSettings}>
-          打开设置…
-        </button>
+        <div className="sb-env-row">
+          <span className="sb-env-key">LLM</span>
+          <code className="sb-env-val sb-env-llm">{effectiveLlmProvider}</code>
+          {llmEnvOverrideActive && <span className="sb-env-badge">ENV</span>}
+        </div>
       </div>
     </aside>
   );

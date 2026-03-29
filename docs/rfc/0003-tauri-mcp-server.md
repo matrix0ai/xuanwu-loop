@@ -10,6 +10,8 @@
 
 This RFC specifies the architecture for a **Model Context Protocol (MCP)** server integrated into **xuanwu (玄武)**. The server allows AI assistants to directly inspect and manipulate the Tauri application's internal state (PTY sessions, window management, event logs).
 
+*Related*: **RFC 0001** (shell/PTY IPC); **RFC 0004** (persistence); **RFC 0005** (AI Driver agent & log); **RFC 0006** (local LLM backends).
+
 ---
 
 ## 🏗 Architecture

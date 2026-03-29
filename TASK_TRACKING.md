@@ -5,10 +5,15 @@ This document tracks the granular progress of tasks linked to RFCs and the overa
 ---
 
 ## 🏗 In Progress
-- **RFC 0001: Core Architecture (xuanwu)**
+- **RFC 0001: Core shell (PTY / IPC)** — see `docs/rfc/README.md`
   - [x] Rename project to `xuanwu (玄武)`
-  - [x] Draft Core Architecture RFC
+  - [x] Draft narrow-scope core RFC (split from mono doc)
   - [ ] Initialize Tauri PTY with `portable-pty` (NEXT)
+- **RFC 0005: AI Driver agent** — task queue + refine + always-on log
+  - [ ] FIFO runner + LLM task refinement → PTY inject
+  - [ ] AI Driver log: idle / phase telemetry (not only on regex)
+- **RFC 0006: Local LLM backends**
+  - [x] oMLX + Ollama MVP in app
 - **Cursor CLI (first integration pass)**
   - [x] PTY spawn order: Claude → Cursor → Codex → default shell (`apps/desktop`)
   - [ ] Cursor-specific prompt / TUI handling in AI Driver

@@ -11,7 +11,7 @@ export const CODEX_CLI_COMMAND = "codex";
  * 当 `preferred_cli = auto` 时的尝试顺序。
  */
 export const AI_CLI_SPAWN_ORDER = [
-  CLAUDE_CLI_COMMAND,
   CURSOR_CLI_COMMAND,
+  CLAUDE_CLI_COMMAND,
   CODEX_CLI_COMMAND,
 ] as const;

@@ -10,7 +10,9 @@ This skill leverages the project's Request for Comments (RFC) system, `ROADMAP.m
 An RFC (Request for Comments) is a formal proposal for a feature or architectual change.
 
 1.  **Creation**:
-    - New RFCs are created in `docs/rfc/` following the naming convention `XXXX-name.md` (e.g., `0001-project-initialization.md`).
+    - **One RFC = one concern.** Do not grow a single “mega” RFC for unrelated features. Full rules: `docs/rfc/0007-rfc-authoring-policy.md` + index `docs/rfc/README.md`.
+    - For a **new** topic or contract, create **`docs/rfc/NNNN-short-slug.md`** with the **next free number** and add a row to `docs/rfc/README.md`.
+    - New RFCs are created in `docs/rfc/` following the naming convention `XXXX-name.md` (e.g., `0008-notification-bridge.md`).
     - RFCs _must_ include:
         - **Summary**: Brief overview.
         - **Motivation**: Why the change is needed.
