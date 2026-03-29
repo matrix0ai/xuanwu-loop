@@ -170,16 +170,66 @@ body, #root {
   font-family: var(--font-mono);
 }
 
-/* Onboarding & Workspace Card */
+/* Onboarding Premium Redesign */
 .onboarding-center {
   display: flex;
   justify-content: center;
   align-items: center;
   height: 100vh;
-  background-color: var(--bg-deep);
+  background-color: #050505;
+  position: relative;
+  overflow: hidden;
+}
+
+.onboarding-bg-glow {
+  position: absolute;
+  width: 600px;
+  height: 600px;
+  background: radial-gradient(circle, rgba(202, 138, 4, 0.15) 0%, rgba(0,0,0,0) 70%);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 
 /* Onboarding & Workspace Configuration */
+.onboarding-card {
+  position: relative;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 24px;
+  padding: 56px 48px;
+  max-width: 520px;
+  width: 100%;
+  text-align: center;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255,255,255,0.1);
+  z-index: 10;
+  animation: modalFadeIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes modalFadeIn {
+  from { opacity: 0; transform: translateY(20px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.onboarding-card p {
+  color: #94a3b8;
+  font-size: 16px;
+  line-height: 1.6;
+  margin-bottom: 40px;
+}
+
+.onboarding-card p code {
+  background: rgba(255, 255, 255, 0.05);
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: #fbbf24;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
 .onboarding-card.wide {
   max-width: 800px;
   width: 90vw;
@@ -296,30 +346,59 @@ body, #root {
 }
 
 .onboarding-card h1 {
-  font-family: var(--font-mono);
-  font-size: 32px;
+  font-family: "Outfit", var(--font-sans);
+  font-size: 42px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
   margin-bottom: 16px;
-  background: linear-gradient(90deg, #60a5fa, #c084fc);
+  background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
+  color: white;
 }
 
 .open-btn {
-  padding: 14px 28px;
-  background-color: var(--accent-primary);
+  position: relative;
+  padding: 16px 32px;
+  background: linear-gradient(135deg, #CA8A04, #A16207);
   color: white;
-  border: none;
-  border-radius: 8px;
+  border: 1px solid rgba(250, 204, 21, 0.4);
+  border-radius: 12px;
   cursor: pointer;
   font-weight: 700;
-  font-size: 14px;
-  transition: transform 0.2s ease, background-color 0.2s ease;
+  font-size: 16px;
+  width: 100%;
+  box-shadow: 0 10px 25px -5px rgba(202, 138, 4, 0.3);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+}
+
+.open-btn span {
+  position: relative;
+  z-index: 2;
+  letter-spacing: 0.02em;
+}
+
+.open-btn .btn-glow {
+  position: absolute;
+  top: 0; left: -100%;
+  width: 50%; height: 100%;
+  background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.2) 50%, rgba(255,255,255,0) 100%);
+  transform: skewX(-20deg);
+  transition: all 0.5s ease;
+  z-index: 1;
 }
 
 .open-btn:hover {
-  background-color: #2563eb;
   transform: translateY(-2px);
+  box-shadow: 0 15px 35px -5px rgba(202, 138, 4, 0.4);
+  border-color: rgba(250, 204, 21, 0.6);
+}
+
+.open-btn:hover .btn-glow {
+  left: 200%;
+  transition: all 0.7s ease;
 }
 
 /* Sidebar Custom Elements */
@@ -457,6 +536,162 @@ body, #root {
   margin-top: auto;
   padding-top: 20px;
   border-top: 1px solid var(--border-color);
+}
+
+/* Workspace Layout - 3 Panes */
+.layout-container {
+  display: grid;
+  grid-template-columns: 280px 1fr 320px;
+  grid-template-rows: 100vh;
+  background-color: #0d1117;
+  color: #e6edf3;
+  overflow: hidden;
+}
+
+/* Sidebar Styling - Left Pane */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  background-color: #010409;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.sidebar-section {
+  padding: 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.sidebar-section h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #8b949e;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Workspace Info (Top) */
+.workspace-info {
+  background: linear-gradient(180deg, rgba(202, 138, 4, 0.05) 0%, rgba(0,0,0,0) 100%);
+}
+
+.workspace-info .section-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.path-display {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #7d8590;
+  background: rgba(255, 255, 255, 0.03);
+  padding: 4px 8px;
+  border-radius: 4px;
+  word-break: break-all;
+  max-height: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* File Explorer (Middle) */
+.file-explorer {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.file-list {
+  flex: 1;
+  overflow-y: auto;
+  margin-top: 12px;
+}
+
+.file-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  transition: background 0.2s ease;
+}
+
+.file-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.file-icon {
+  font-size: 14px;
+}
+
+.sidebar-loading {
+  font-size: 12px;
+  color: #8b949e;
+  font-style: italic;
+  padding: 12px 0;
+}
+
+/* Git Status (Bottom) */
+.git-status {
+  height: 240px;
+  display: flex;
+  flex-direction: column;
+  background: rgba(0, 0, 0, 0.2);
+  border-bottom: none;
+}
+
+.branch-tag {
+  margin-left: auto;
+  font-size: 11px;
+  background: rgba(202, 138, 4, 0.15);
+  color: #fbbf24;
+  padding: 2px 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(202, 138, 4, 0.3);
+}
+
+.git-changes {
+  flex: 1;
+  overflow-y: auto;
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.git-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  padding: 4px 0;
+}
+
+.change-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  width: 18px;
+  color: #3fb950;
+}
+
+.change-path {
+  color: #c9d1d9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.git-clean {
+  font-size: 12px;
+  color: #8b949e;
+  text-align: center;
+  padding: 24px 0;
 }
 
 .rich-input {

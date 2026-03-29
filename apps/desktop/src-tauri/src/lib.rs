@@ -26,16 +26,16 @@ pub struct PtySession {
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct PtyOutput {
-    session_id: String,
-    data: String,
+    pub session_id: String,
+    pub data: String,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct AIDriverMsg {
-    session_id: String,
-    thought: String,
-    action: String,
+    pub session_id: String,
+    pub thought: String,
+    pub action: String,
 }
 
 #[tauri::command]
@@ -106,7 +106,7 @@ async fn spawn_session<R: Runtime>(
 
     // Spawn the reader & AI Observer thread
     let window_clone = window.clone();
-    let session_ref = session.clone();
+    let session_weak = Arc::downgrade(&session);
 
     std::thread::spawn(move || {
         let mut local_buffer = [0u8; 1024];
@@ -120,12 +120,16 @@ async fn spawn_session<R: Runtime>(
 
                     // 1. Update session buffer for AI context
                     {
-                        if let Ok(mut sess) = session_ref.lock() {
-                            sess.buffer.extend_from_slice(data_bytes);
-                            if sess.buffer.len() > 2048 {
-                                let start = sess.buffer.len() - 2048;
-                                sess.buffer.drain(0..start);
+                        if let Some(sess_arc) = session_weak.upgrade() {
+                            if let Ok(mut sess) = sess_arc.lock() {
+                                sess.buffer.extend_from_slice(data_bytes);
+                                if sess.buffer.len() > 2048 {
+                                    let start = sess.buffer.len() - 2048;
+                                    sess.buffer.drain(0..start);
+                                }
                             }
+                        } else {
+                            break; // Master was dropped/replaced, kill thread
                         }
                     }
 
@@ -233,14 +237,6 @@ async fn get_workspace_settings(cwd: String) -> Result<WorkspaceSettingsSnapshot
     workspace_settings::read_settings_snapshot(&cwd)
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SaveSettingsArgs {
-    cwd: String,
-    preferred_cli: String,
-    llm_provider: String,
-}
-
 #[tauri::command]
 async fn save_workspace_settings(
     cwd: String,
@@ -248,6 +244,101 @@ async fn save_workspace_settings(
     llmProvider: String,
 ) -> Result<(), String> {
     workspace_settings::write_settings(&cwd, &preferredCli, &llmProvider)
+}
+
+#[derive(Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GlobalSettings {
+    pub last_workspace: Option<String>,
+}
+
+#[tauri::command]
+async fn get_global_settings() -> Result<GlobalSettings, String> {
+    let home_dir = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_else(|_| ".".into());
+    let path = Path::new(&home_dir).join(".xuanwu").join("settings.toml");
+    if let Ok(raw) = std::fs::read_to_string(&path) {
+        if let Ok(parsed) = toml::from_str(&raw) {
+            return Ok(parsed);
+        }
+    }
+    Ok(GlobalSettings::default())
+}
+
+#[tauri::command]
+async fn save_global_settings(last_workspace: String) -> Result<(), String> {
+    let home_dir = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_else(|_| ".".into());
+    let x_dir = Path::new(&home_dir).join(".xuanwu");
+    let _ = std::fs::create_dir_all(&x_dir);
+    let path = x_dir.join("settings.toml");
+    
+    let mut settings = get_global_settings().await.unwrap_or_default();
+    settings.last_workspace = Some(last_workspace);
+    
+    if let Ok(toml_content) = toml::to_string_pretty(&settings) {
+        let _ = std::fs::write(&path, toml_content);
+    }
+    Ok(())
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct FileInfo {
+    pub name: String,
+    pub is_dir: bool,
+    pub path: String,
+}
+
+#[tauri::command]
+async fn list_files(cwd: String) -> Result<Vec<FileInfo>, String> {
+    let path = Path::new(&cwd);
+    if !path.exists() { return Err("Path not found".into()); }
+    
+    let entries = std::fs::read_dir(path).map_err(|e| e.to_string())?;
+    let mut files = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let metadata = entry.metadata().map_err(|e| e.to_string())?;
+        files.push(FileInfo {
+            name: entry.file_name().to_string_lossy().to_string(),
+            is_dir: metadata.is_dir(),
+            path: entry.path().to_string_lossy().to_string(),
+        });
+    }
+    // Sort directories first
+    files.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then(a.name.cmp(&b.name)));
+    Ok(files)
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct GitStatus {
+    pub branch: String,
+    pub modified: Vec<String>,
+}
+
+#[tauri::command]
+async fn get_git_status(cwd: String) -> Result<GitStatus, String> {
+    use std::process::Command;
+    
+    // Get Branch
+    let branch_out = Command::new("git")
+        .args(["rev-parse", "--abbrev-ref", "HEAD"])
+        .current_dir(&cwd)
+        .output()
+        .map_err(|e| e.to_string())?;
+    let branch = String::from_utf8_lossy(&branch_out.stdout).trim().to_string();
+
+    // Get modified files
+    let status_out = Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(&cwd)
+        .output()
+        .map_err(|e| e.to_string())?;
+    let status_str = String::from_utf8_lossy(&status_out.stdout);
+    let modified: Vec<String> = status_str
+        .lines()
+        .map(|l| l.to_string())
+        .collect();
+
+    Ok(GitStatus { branch, modified })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -263,7 +354,11 @@ pub fn run() {
             save_workspace_data,
             get_workspace_data,
             get_workspace_settings,
-            save_workspace_settings
+            save_workspace_settings,
+            get_global_settings,
+            save_global_settings,
+            list_files,
+            get_git_status
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

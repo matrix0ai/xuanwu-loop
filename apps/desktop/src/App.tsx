@@ -2,12 +2,13 @@ import { useState, useEffect } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { Terminal } from "./components/Terminal";
+import { Sidebar } from "./components/Sidebar";
 import { AIDriverLog } from "./components/AIDriverLog";
 import { WorkspaceSettingsPanel } from "./components/WorkspaceSettingsPanel";
 import { WorkspaceOnboardingSelection } from "./components/WorkspaceOnboardingSelection";
 import { PREFERRED_CLI_AUTO, PreferredCliValue } from "./lib/preferredCli";
 import { LLM_PROVIDER_AUTO, LlmProviderValue } from "./lib/llmProviders";
-import { XUANWU_PREFERRED_CLI_ENV, XUANWU_LLM_PROVIDER_ENV } from "./lib/xuanwuEnv";
+
 import "./App.css";
 
 interface Task {
@@ -41,6 +42,26 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [onboardingError, setOnboardingError] = useState<string | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [isInitializing, setIsInitializing] = useState(true);
+
+  useEffect(() => {
+    const initGlobal = async () => {
+      try {
+        const global = await invoke<{ lastWorkspace: string | null }>("get_global_settings");
+        if (global.lastWorkspace) {
+          const snap = await refreshWorkspaceSettings(global.lastWorkspace);
+          if (snap.settingsExists) {
+            await openWorkspacePath(global.lastWorkspace);
+          }
+        }
+      } catch (e) {
+        console.error("Failed to load global settings", e);
+      } finally {
+        setIsInitializing(false);
+      }
+    };
+    initGlobal();
+  }, []);
 
   const applySettingsSnapshot = (s: WorkspaceSettingsSnapshot) => {
     setPreferredCliFromFile(s.preferredCli || PREFERRED_CLI_AUTO);
@@ -88,6 +109,11 @@ function App() {
     await loadWorkspaceData(path);
     setWorkspacePath(path);
     setTerminalEpoch(0);
+    try {
+      await invoke("save_global_settings", { lastWorkspace: path });
+    } catch (e) {
+      console.error("Failed to save global settings", e);
+    }
   };
 
   // Persistent Cache Sync (RFC 0004)
@@ -169,18 +195,23 @@ function App() {
     );
   }
 
+  if (isInitializing) {
+    return <div className="onboarding-center"><p>Loading Xuanwu Environment...</p></div>;
+  }
+
   if (!workspacePath) {
     return (
       <div className="onboarding-center">
+        <div className="onboarding-bg-glow"></div>
         <div className="onboarding-card">
           <h1>xuanwu (玄武)</h1>
           <p>
-            Welcome to the AI-driven Terminal. To begin, select a project folder. Settings are
-            configurable in (.xuanwu/settings.toml), with optional override via{" "}
-            {XUANWU_PREFERRED_CLI_ENV} and {XUANWU_LLM_PROVIDER_ENV}.
+            Welcome to the AI-driven Terminal workspace. 
+            To begin, select a project folder. Settings will automatically sync to global <code>~/.xuanwu/settings.toml</code>.
           </p>
           <button className="open-btn" onClick={handleOpenFolder}>
-            Open Workspace Folder
+            <span>Initialize Workspace</span>
+            <div className="btn-glow"></div>
           </button>
         </div>
       </div>
@@ -203,31 +234,7 @@ function App() {
         />
       ) : null}
 
-      <aside className="sidebar">
-        <div className="section-header">Project</div>
-        <div className="file-info">
-          <p className="path-label">Workspace:</p>
-          <code className="path-value">{workspacePath}</code>
-        </div>
-        <div className="persistence-indicator">
-          <span>Cache: .xuanwu (active)</span>
-        </div>
-        <div className="sidebar-settings">
-          <div className="setting-badge-group">
-            <p className="path-label">终端 CLI</p>
-            <code className="path-value preferred-cli-badge">{effectivePreferredCli}</code>
-            {cliEnvOverrideActive && <span className="env-override-chip">ENV</span>}
-          </div>
-          <div className="setting-badge-group">
-            <p className="path-label">LLM 后端</p>
-            <code className="path-value llm-provider-badge">{effectiveLlmProvider}</code>
-            {llmEnvOverrideActive && <span className="env-override-chip">ENV</span>}
-          </div>
-          <button type="button" className="settings-open-btn" onClick={() => setSettingsOpen(true)}>
-            打开设置…
-          </button>
-        </div>
-      </aside>
+      <Sidebar workspacePath={workspacePath} />
 
       <main className="main-content">
         <div className="terminal-container">
