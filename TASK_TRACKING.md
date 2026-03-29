@@ -10,7 +10,7 @@ This document tracks the granular progress of tasks linked to RFCs and the overa
   - [x] Draft Core Architecture RFC
   - [ ] Initialize Tauri PTY with `portable-pty` (NEXT)
 - **Cursor CLI (first integration pass)**
-  - [x] PTY spawn order: Cursor → Claude → Codex → default shell (`apps/desktop`)
+  - [x] PTY spawn order: Claude → Cursor → Codex → default shell (`apps/desktop`)
   - [ ] Cursor-specific prompt / TUI handling in AI Driver
 - **RFC 0002: Claude CLI Integration**
   - [x] Draft Claude CLI Engineering Spec

@@ -24,12 +24,14 @@ pub struct PtySession {
 }
 
 #[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
 struct PtyOutput {
     session_id: String,
     data: String,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
 struct AIDriverMsg {
     session_id: String,
     thought: String,
@@ -201,12 +203,27 @@ async fn pt_resize(
 }
 
 #[tauri::command]
-async fn save_workspace_data(cwd: String, tasks_json: String) -> Result<(), String> {
+async fn save_workspace_data(cwd: String, tasksJson: String) -> Result<(), String> {
     let x_dir = Path::new(&cwd).join(".xuanwu");
-    let _ = std::fs::create_dir_all(&x_dir);
-    let t_file = x_dir.join("tasks.json");
-    std::fs::write(t_file, tasks_json).map_err(|e| e.to_string())?;
+    let _ = std::fs::create_dir_all(&x_dir).map_err(|e| e.to_string())?;
+    let t_file = x_dir.join("task.toml");
+    
+    let tasks: serde_json::Value = serde_json::from_str(&tasksJson).map_err(|e| e.to_string())?;
+    let toml_content = toml::to_string_pretty(&tasks).map_err(|e| e.to_string())?;
+    
+    std::fs::write(t_file, toml_content).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[tauri::command]
+async fn get_workspace_data(cwd: String) -> Result<String, String> {
+    let t_file = Path::new(&cwd).join(".xuanwu").join("task.toml");
+    if !t_file.exists() {
+        return Ok("[]".to_string());
+    }
+    let raw = std::fs::read_to_string(&t_file).map_err(|e| e.to_string())?;
+    let parsed: serde_json::Value = toml::from_str(&raw).map_err(|e| e.to_string())?;
+    Ok(parsed.to_string())
 }
 
 #[tauri::command]
@@ -215,8 +232,12 @@ async fn get_workspace_settings(cwd: String) -> Result<WorkspaceSettingsSnapshot
 }
 
 #[tauri::command]
-async fn save_workspace_settings(cwd: String, preferred_cli: String) -> Result<(), String> {
-    workspace_settings::write_settings(&cwd, &preferred_cli)
+async fn save_workspace_settings(
+    cwd: String,
+    preferredCli: String,
+    llmProvider: String,
+) -> Result<(), String> {
+    workspace_settings::write_settings(&cwd, &preferredCli, &llmProvider)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -230,6 +251,7 @@ pub fn run() {
             p_input,
             pt_resize,
             save_workspace_data,
+            get_workspace_data,
             get_workspace_settings,
             save_workspace_settings
         ])

@@ -1,39 +1,47 @@
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { PREFERRED_CLI_OPTIONS } from "../lib/preferredCli";
-import { XUANWU_PREFERRED_CLI_ENV } from "../lib/xuanwuEnv";
+import { LLM_PROVIDER_OPTIONS } from "../lib/llmProviders";
+import { XUANWU_PREFERRED_CLI_ENV, XUANWU_LLM_PROVIDER_ENV } from "../lib/xuanwuEnv";
 
 export interface WorkspaceSettingsPanelProps {
   workspacePath: string;
   /** `settings.toml` 中持久化的值（表单绑定） */
   preferredCliFromFile: string;
+  llmProviderFromFile: string;
   /** 当前是否由环境变量覆盖生效 */
   cliEnvOverrideActive: boolean;
+  llmEnvOverrideActive: boolean;
   /** 实际 PTY 使用的值（只读提示） */
   effectivePreferredCli: string;
+  effectiveLlmProvider: string;
   onSettingsSaved: () => void;
   onClose: () => void;
 }
 
 /**
- * 工作区设置：将 `preferred_cli` 写入 `.xuanwu/settings.toml`。
- * 若进程存在合法的 `XUANWU_PREFERRED_CLI`，运行时仍以环境变量为准。
+ * 工作区设置：将 `preferred_cli` 和 `llm_provider` 写入 `.xuanwu/settings.toml`。
  */
 export function WorkspaceSettingsPanel({
   workspacePath,
-  preferredCliFromFile: initialFromFile,
+  preferredCliFromFile: initialCliFromFile,
+  llmProviderFromFile: initialLlmFromFile,
   cliEnvOverrideActive,
+  llmEnvOverrideActive,
   effectivePreferredCli,
+  effectiveLlmProvider,
   onSettingsSaved,
   onClose,
 }: WorkspaceSettingsPanelProps) {
-  const [selected, setSelected] = useState<string>(initialFromFile);
+  const [selectedCli, setSelectedCli] = useState<string>(initialCliFromFile);
+  const [selectedLlm, setSelectedLlm] = useState<string>(initialLlmFromFile);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setSelected(initialFromFile);
-  }, [initialFromFile]);
+    setSelectedCli(initialCliFromFile);
+    setSelectedLlm(initialLlmFromFile);
+  }, [initialCliFromFile, initialLlmFromFile]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -41,7 +49,8 @@ export function WorkspaceSettingsPanel({
     try {
       await invoke("save_workspace_settings", {
         cwd: workspacePath,
-        preferred_cli: selected,
+        preferredCli: selectedCli,
+        llmProvider: selectedLlm,
       });
       onSettingsSaved();
       onClose();
@@ -71,43 +80,71 @@ export function WorkspaceSettingsPanel({
 
         <div
           className={
-            cliEnvOverrideActive ? "settings-env-banner active" : "settings-env-banner"
+            (cliEnvOverrideActive || llmEnvOverrideActive) ? "settings-env-banner active" : "settings-env-banner"
           }
         >
-          {cliEnvOverrideActive ? (
-            <>
-              <strong>环境变量覆盖中：</strong>
+          {cliEnvOverrideActive && (
+            <div className="env-item">
+              <strong>CLI 环境变量覆盖中：</strong>
               <code>{XUANWU_PREFERRED_CLI_ENV}</code> → <code>{effectivePreferredCli}</code>
-              <span className="settings-env-note">
-                （保存仍只更新 settings.toml；要按文件生效请取消该环境变量并重启应用）
-              </span>
-            </>
+            </div>
+          )}
+          {llmEnvOverrideActive && (
+            <div className="env-item">
+              <strong>LLM 环境变量覆盖中：</strong>
+              <code>{XUANWU_LLM_PROVIDER_ENV}</code> → <code>{effectiveLlmProvider}</code>
+            </div>
+          )}
+          {(cliEnvOverrideActive || llmEnvOverrideActive) ? (
+            <span className="settings-env-note">
+              （保存仍只更新 settings.toml；要按文件生效请取消环境变量并重启）
+            </span>
           ) : (
             <>
-              可选：设置 <code>{XUANWU_PREFERRED_CLI_ENV}</code>（auto / cursor / claude / codex /
-              shell）可在运行时覆盖上述文件。
+              提示：设置 <code>{XUANWU_PREFERRED_CLI_ENV}</code> 或 <code>{XUANWU_LLM_PROVIDER_ENV}</code> 可运行时覆盖。
             </>
           )}
         </div>
 
-        <fieldset className="settings-fieldset">
-          <legend>默认终端 CLI（文件）</legend>
-          {PREFERRED_CLI_OPTIONS.map((opt) => (
-            <label key={opt.value} className="settings-radio-row">
-              <input
-                type="radio"
-                name="preferred_cli"
-                value={opt.value}
-                checked={selected === opt.value}
-                onChange={() => setSelected(opt.value)}
-              />
-              <span className="settings-radio-body">
-                <span className="settings-radio-label">{opt.label}</span>
-                <span className="settings-radio-desc">{opt.description}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
+        <div className="settings-columns">
+          <fieldset className="settings-fieldset">
+            <legend>默认终端 CLI（文件）</legend>
+            {PREFERRED_CLI_OPTIONS.map((opt) => (
+              <label key={opt.value} className="settings-radio-row">
+                <input
+                  type="radio"
+                  name="preferred_cli"
+                  value={opt.value}
+                  checked={selectedCli === opt.value}
+                  onChange={() => setSelectedCli(opt.value)}
+                />
+                <span className="settings-radio-body">
+                  <span className="settings-radio-label">{opt.label}</span>
+                  <span className="settings-radio-desc">{opt.description}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+
+          <fieldset className="settings-fieldset">
+            <legend>AI 推理后端（文件）</legend>
+            {LLM_PROVIDER_OPTIONS.map((opt) => (
+              <label key={opt.value} className="settings-radio-row">
+                <input
+                  type="radio"
+                  name="llm_provider"
+                  value={opt.value}
+                  checked={selectedLlm === opt.value}
+                  onChange={() => setSelectedLlm(opt.value)}
+                />
+                <span className="settings-radio-body">
+                  <span className="settings-radio-label">{opt.label}</span>
+                  <span className="settings-radio-desc">{opt.description}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        </div>
 
         {error ? <p className="settings-error">{error}</p> : null}
 
@@ -121,7 +158,7 @@ export function WorkspaceSettingsPanel({
             onClick={() => void handleSave()}
             disabled={saving}
           >
-            {saving ? "保存中…" : "保存并重启终端"}
+            {saving ? "保存中…" : "保存并重启"}
           </button>
         </div>
       </div>

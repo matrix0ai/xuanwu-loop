@@ -23,14 +23,14 @@ xuanwu (玄武) is a specialized terminal shell designed to host AI coding CLIs 
 - [ ] Set up RFC and task tracking system (CURRENT)
 - [ ] Define basic PTY integration
 
-### 2. Cursor CLI Integration (xuanwu-driver)
-- [ ] Document and verify `cursor` on `PATH`; PTY spawn & resize for Cursor agent TUI
-- [ ] Regex / AI Driver hooks for Cursor CLI prompts (shared with other CLIs where possible)
-- [ ] Connect Ollama decision engine for auto-approval
-
-### 3. Claude CLI Integration (xuanwu-driver)
+### 2. Claude CLI Integration (xuanwu-driver)
 - [ ] Initialize Rust `portable-pty` for Claude binaries
 - [ ] Implement Regex library for Claude interactive prompts
+- [ ] Connect Ollama decision engine for auto-approval
+
+### 3. Cursor CLI Integration (xuanwu-driver)
+- [ ] Document and verify `cursor` on `PATH`; PTY spawn & resize for Cursor agent TUI
+- [ ] Regex / AI Driver hooks for Cursor CLI prompts (shared with other CLIs where possible)
 - [ ] Connect Ollama decision engine for auto-approval
 
 ### 4. Codex CLI Integration
@@ -57,5 +57,5 @@ xuanwu (玄武) is a specialized terminal shell designed to host AI coding CLIs 
 ---
 
 ## 📈 Long-Term Vision
-- Support for multiple AI backends in priority order: **Cursor CLI**, **Claude CLI**, **Codex CLI**, then others (e.g. Gemini)
+- Support for multiple AI backends in priority order: **Claude CLI**, **Cursor CLI**, **Codex CLI**, then others (e.g. Gemini)
 - Advanced agentic code driving capabilities.

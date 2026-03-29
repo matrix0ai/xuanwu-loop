@@ -50,17 +50,25 @@ export function Terminal({ workspacePath, preferredCli }: TerminalProps) {
 
     resizeObserver.observe(terminalRef.current);
 
+    // Diagnostics
+    xterm.writeln("\x1b[1;36m[xuanwu]\x1b[0m Initializing terminal engine...");
+    xterm.writeln(`\x1b[1;36m[xuanwu]\x1b[0m Target: \x1b[1;33m${preferredCli || "default shell"}\x1b[0m`);
+
     void spawnAiCliSessionWithFallback(
       workspacePath,
       preferredCli,
       invoke,
       (cmd, err) => {
+        xterm.writeln(`\x1b[1;31m[xuanwu] Error spawning ${String(cmd)}:\x1b[0m ${String(err)}`);
         console.warn(`Failed to spawn ${String(cmd)}, trying next:`, err);
       }
-    ).catch(console.error);
+    ).catch((e) => {
+      xterm.writeln(`\x1b[1;31m[xuanwu] Critical spawn failure:\x1b[0m ${String(e)}`);
+      console.error(e);
+    });
 
     // 2. Listen for output
-    const unlisten = listen<{ data: string }>("pt_output", (event) => {
+    const unlisten = listen<{ sessionId: string; data: string }>("pt_output", (event) => {
       xterm.write(event.payload.data);
     });
 
