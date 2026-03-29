@@ -66,6 +66,8 @@ async fn spawn_session<R: Runtime>(
     });
 
     let mut cmd = CommandBuilder::new(cmd_str);
+    cmd.env("TERM", "xterm-256color");
+    
     if let Some(path) = cwd.as_ref() {
         cmd.cwd(path);
     }
@@ -88,8 +90,8 @@ async fn spawn_session<R: Runtime>(
     }
 
     let session_id = window_label.clone();
-
-    // Persist session metadata to .xuanwu/session.json
+    
+    // Persist session metadata
     if let Some(ref path) = cwd {
         let x_dir = Path::new(path).join(".xuanwu");
         let _ = std::fs::create_dir_all(&x_dir);
@@ -99,7 +101,7 @@ async fn spawn_session<R: Runtime>(
             "created_at": chrono::Utc::now().to_rfc3339(),
             "cwd": path
         });
-        let _ = std::fs::write(s_file, metadata.to_string());
+        let _ = std::fs::write(s_file, metadata.to_string()).ok();
     }
 
     // Spawn the reader & AI Observer thread
@@ -136,7 +138,7 @@ async fn spawn_session<R: Runtime>(
                         },
                     );
 
-                    // 3. AI Driver Pattern Matching (Check for questions)
+                    // 3. AI Driver Pattern Matching
                     if p_question.is_match(&data_str) {
                         let msg = AIDriverMsg {
                             session_id: session_id.clone(),
@@ -229,6 +231,14 @@ async fn get_workspace_data(cwd: String) -> Result<String, String> {
 #[tauri::command]
 async fn get_workspace_settings(cwd: String) -> Result<WorkspaceSettingsSnapshot, String> {
     workspace_settings::read_settings_snapshot(&cwd)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SaveSettingsArgs {
+    cwd: String,
+    preferred_cli: String,
+    llm_provider: String,
 }
 
 #[tauri::command]

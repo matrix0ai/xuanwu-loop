@@ -27,11 +27,13 @@ export function Terminal({ workspacePath, preferredCli }: TerminalProps) {
       cursorBlink: true,
       fontFamily: "Fira Code, monospace",
       fontSize: 14,
+      allowProposedApi: true,
     });
 
     const fitAddon = new FitAddon();
     xterm.loadAddon(fitAddon);
     xterm.open(terminalRef.current);
+    xterm.focus();
     xtermRef.current = xterm;
 
     const resizeObserver = new ResizeObserver(() => {
