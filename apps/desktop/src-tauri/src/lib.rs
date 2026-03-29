@@ -341,6 +341,75 @@ async fn get_git_status(cwd: String) -> Result<GitStatus, String> {
     Ok(GitStatus { branch, modified })
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FileInfo {
+    name: String,
+    is_dir: bool,
+    path: String,
+}
+
+#[tauri::command]
+fn list_files(cwd: String) -> Result<Vec<FileInfo>, String> {
+    let mut files = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&cwd) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            // Skip hidden files to avoid noise, except maybe .xuanwu, but usually better to list normal files
+            if name.starts_with('.') && name != ".xuanwu" {
+                continue;
+            }
+            files.push(FileInfo {
+                name,
+                is_dir: path.is_dir(),
+                path: path.to_string_lossy().to_string(),
+            });
+        }
+    }
+    // Sort directories first
+    files.sort_by(|a, b| {
+        match (b.is_dir, a.is_dir) {
+            (true, false) => std::cmp::Ordering::Greater,
+            (false, true) => std::cmp::Ordering::Less,
+            _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+        }
+    });
+    Ok(files)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GitStatus {
+    branch: String,
+    modified: Vec<String>,
+}
+
+#[tauri::command]
+fn get_git_status(cwd: String) -> Result<GitStatus, String> {
+    let branch = std::process::Command::new("git")
+        .args(["rev-parse", "--abbrev-ref", "HEAD"])
+        .current_dir(&cwd)
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_else(|_| "main".to_string());
+
+    let modified = std::process::Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(&cwd)
+        .output()
+        .map(|o| {
+            let out = String::from_utf8_lossy(&o.stdout);
+            out.lines().map(|s| s.to_string()).collect()
+        })
+        .unwrap_or_else(|_| Vec::new());
+
+    // Only take first 15 to avoid massive payloads
+    let truncated_modified: Vec<String> = modified.into_iter().take(15).collect();
+
+    Ok(GitStatus { branch, modified: truncated_modified })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()

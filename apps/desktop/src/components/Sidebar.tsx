@@ -14,9 +14,21 @@ interface GitStatus {
 
 interface SidebarProps {
   workspacePath: string;
+  effectivePreferredCli: string;
+  effectiveLlmProvider: string;
+  cliEnvOverrideActive: boolean;
+  llmEnvOverrideActive: boolean;
+  onOpenSettings: () => void;
 }
 
-export function Sidebar({ workspacePath }: SidebarProps) {
+export function Sidebar({ 
+  workspacePath, 
+  effectivePreferredCli, 
+  effectiveLlmProvider, 
+  cliEnvOverrideActive, 
+  llmEnvOverrideActive, 
+  onOpenSettings 
+}: SidebarProps) {
   const [files, setFiles] = useState<FileInfo[]>([]);
   const [git, setGit] = useState<GitStatus | null>(null);
   const [loading, setLoading] = useState(false);
@@ -107,6 +119,22 @@ export function Sidebar({ workspacePath }: SidebarProps) {
             <div className="git-clean">无未提交更改</div>
           )}
         </div>
+      </div>
+
+      <div className="sidebar-settings">
+        <div className="setting-badge-group">
+          <p className="path-label">终端 CLI</p>
+          <code className="path-value preferred-cli-badge">{effectivePreferredCli}</code>
+          {cliEnvOverrideActive && <span className="env-override-chip">ENV</span>}
+        </div>
+        <div className="setting-badge-group">
+          <p className="path-label">LLM 后端</p>
+          <code className="path-value llm-provider-badge">{effectiveLlmProvider}</code>
+          {llmEnvOverrideActive && <span className="env-override-chip">ENV</span>}
+        </div>
+        <button type="button" className="settings-open-btn" onClick={onOpenSettings}>
+          打开设置…
+        </button>
       </div>
     </aside>
   );

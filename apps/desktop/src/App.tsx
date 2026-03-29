@@ -234,7 +234,14 @@ function App() {
         />
       ) : null}
 
-      <Sidebar workspacePath={workspacePath} />
+      <Sidebar 
+        workspacePath={workspacePath}
+        effectivePreferredCli={effectivePreferredCli}
+        effectiveLlmProvider={effectiveLlmProvider}
+        cliEnvOverrideActive={cliEnvOverrideActive}
+        llmEnvOverrideActive={llmEnvOverrideActive}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
 
       <main className="main-content">
         <div className="terminal-container">
