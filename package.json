@@ -1,0 +1,16 @@
+{
+    "name": "xuanwu-monorepo",
+    "version": "0.0.0",
+    "private": true,
+    "scripts": {
+        "build": "pnpm --filter desktop tauri build",
+        "dev": "pnpm --filter desktop tauri dev",
+        "lint": "turbo run lint",
+        "format": "prettier --write \"**/*.{ts,tsx,md}\""
+    },
+    "devDependencies": {
+        "turbo": "latest",
+        "prettier": "latest"
+    },
+    "packageManager": "pnpm@9.0.0"
+}

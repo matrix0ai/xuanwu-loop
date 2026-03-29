@@ -1,0 +1,69 @@
+# Dependencies
+node_modules/
+
+# Monorepo / Turbo
+.turbo/
+
+# Build outputs
+dist/
+dist-ssr/
+build/
+out/
+.next/
+.nuxt/
+storybook-static/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Environment (keep example templates tracked)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Testing & coverage
+coverage/
+.nyc_output/
+*.lcov
+
+# TypeScript
+*.tsbuildinfo
+
+# Caches
+.cache/
+.parcel-cache/
+.eslintcache
+.stylelintcache
+
+# Editor (allow shared workspace config)
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local-only / tooling secrets
+*.local
+
+# TLS / keys (common accident vector)
+*.pem
+
+# Rust / Tauri artifacts if built from repo root
+/target/
+
+# Python (e.g. skill helper scripts)
+__pycache__/
+*.py[cod]
+*.pyo

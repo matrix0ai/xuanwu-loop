@@ -1,0 +1,90 @@
+import { useEffect, useRef } from "react";
+import { Terminal as XTerm } from "xterm";
+import { FitAddon } from "xterm-addon-fit";
+import { listen } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
+import { spawnAiCliSessionWithFallback } from "../lib/aiCliSpawnOrder";
+import "xterm/css/xterm.css";
+
+interface TerminalProps {
+  workspacePath: string;
+  /** 与 `.xuanwu/settings.toml` 中 `preferred_cli` 一致 */
+  preferredCli: string;
+}
+
+export function Terminal({ workspacePath, preferredCli }: TerminalProps) {
+  const terminalRef = useRef<HTMLDivElement>(null);
+  const xtermRef = useRef<XTerm | null>(null);
+
+  useEffect(() => {
+    if (!terminalRef.current) return;
+
+    const xterm = new XTerm({
+      theme: {
+        background: "#1e1e1e",
+        foreground: "#ffffff",
+      },
+      cursorBlink: true,
+      fontFamily: "Fira Code, monospace",
+      fontSize: 14,
+    });
+
+    const fitAddon = new FitAddon();
+    xterm.loadAddon(fitAddon);
+    xterm.open(terminalRef.current);
+    xtermRef.current = xterm;
+
+    const resizeObserver = new ResizeObserver(() => {
+      try {
+        if (terminalRef.current && terminalRef.current.clientWidth > 0) {
+          fitAddon.fit();
+          invoke("pt_resize", {
+            rows: xterm.rows,
+            cols: xterm.cols,
+          }).catch(console.error);
+        }
+      } catch (e) {
+        console.warn("Terminal fit failed gracefully:", e);
+      }
+    });
+
+    resizeObserver.observe(terminalRef.current);
+
+    void spawnAiCliSessionWithFallback(
+      workspacePath,
+      preferredCli,
+      invoke,
+      (cmd, err) => {
+        console.warn(`Failed to spawn ${String(cmd)}, trying next:`, err);
+      }
+    ).catch(console.error);
+
+    // 2. Listen for output
+    const unlisten = listen<{ data: string }>("pt_output", (event) => {
+      xterm.write(event.payload.data);
+    });
+
+    // 3. Handle input
+    xterm.onData((data) => {
+      invoke("p_input", { data }).catch(console.error);
+    });
+
+    return () => {
+      resizeObserver.disconnect();
+      unlisten.then((u) => u());
+      xterm.dispose();
+    };
+  }, [workspacePath, preferredCli]);
+
+  return (
+    <div
+      ref={terminalRef}
+      style={{
+        width: "100%",
+        height: "100%",
+        padding: "8px",
+        backgroundColor: "#1e1e1e",
+      }}
+    />
+  );
+}

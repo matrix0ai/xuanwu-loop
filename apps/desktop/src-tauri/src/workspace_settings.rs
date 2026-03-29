@@ -1,0 +1,113 @@
+//! Per-workspace `.xuanwu/settings.toml` I/O (preferred terminal CLI).
+//!
+//! 优先级：`settings.toml` 为默认基数；若进程环境变量 [`PREFERRED_CLI_ENV_KEY`] 非空且合法，则覆盖生效值（用于 CI/DEV 快速切换）。
+
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+/// File name inside `.xuanwu/`.
+pub const SETTINGS_FILENAME: &str = "settings.toml";
+
+/// 覆盖 `preferred_cli` 的环境变量名（高于 `settings.toml`）。
+pub const PREFERRED_CLI_ENV_KEY: &str = "XUANWU_PREFERRED_CLI";
+
+const HEADER: &str = r#"# xuanwu workspace settings
+# preferred_cli: auto | cursor | claude | codex | shell
+# Runtime override (optional): export XUANWU_PREFERRED_CLI=claude
+#
+"#;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceSettingsDto {
+    pub preferred_cli: String,
+}
+
+/// `get_workspace_settings` 返回：文件中的值 + PTY 实际使用的值（含 ENV 覆盖）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceSettingsSnapshot {
+    /// `.xuanwu/settings.toml` 持久化项（不含 ENV）。
+    pub preferred_cli: String,
+    /// 终端 spawn 实际采用的模式（ENV 优先于文件）。
+    pub effective_preferred_cli: String,
+    /// 当前是否由 `XUANWU_PREFERRED_CLI` 生效。
+    pub cli_env_override_active: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SettingsToml {
+    preferred_cli: String,
+}
+
+pub fn default_settings() -> WorkspaceSettingsDto {
+    WorkspaceSettingsDto {
+        preferred_cli: "auto".to_string(),
+    }
+}
+
+/// Validates and lowercases `preferred_cli` for storage.
+pub fn normalize_preferred_cli(input: &str) -> Result<String, String> {
+    let s = input.trim().to_lowercase();
+    match s.as_str() {
+        "auto" | "cursor" | "claude" | "codex" | "shell" => Ok(s),
+        _ => Err(format!(
+            "无效 preferred_cli: {input}（允许: auto, cursor, claude, codex, shell）"
+        )),
+    }
+}
+
+pub fn read_settings(cwd: &str) -> Result<WorkspaceSettingsDto, String> {
+    let path = Path::new(cwd).join(".xuanwu").join(SETTINGS_FILENAME);
+    if !path.exists() {
+        return Ok(default_settings());
+    }
+    let raw = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let parsed: SettingsToml = toml::from_str(&raw).map_err(|e| e.to_string())?;
+    let preferred_cli = normalize_preferred_cli(&parsed.preferred_cli)?;
+    Ok(WorkspaceSettingsDto { preferred_cli })
+}
+
+pub fn write_settings(cwd: &str, preferred_cli: &str) -> Result<(), String> {
+    let preferred_cli = normalize_preferred_cli(preferred_cli)?;
+    let x_dir = Path::new(cwd).join(".xuanwu");
+    std::fs::create_dir_all(&x_dir).map_err(|e| e.to_string())?;
+    let path = x_dir.join(SETTINGS_FILENAME);
+    let body = SettingsToml { preferred_cli };
+    let toml_body = toml::to_string_pretty(&body).map_err(|e| e.to_string())?;
+    std::fs::write(&path, format!("{HEADER}{toml_body}"))
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// 读取文件并合并环境变量覆盖，供前端展示与 PTY 决策。
+pub fn read_settings_snapshot(cwd: &str) -> Result<WorkspaceSettingsSnapshot, String> {
+    let file = read_settings(cwd)?;
+    if let Ok(raw) = std::env::var(PREFERRED_CLI_ENV_KEY) {
+        let t = raw.trim();
+        if !t.is_empty() {
+            match normalize_preferred_cli(t) {
+                Ok(effective) => {
+                    return Ok(WorkspaceSettingsSnapshot {
+                        preferred_cli: file.preferred_cli.clone(),
+                        effective_preferred_cli: effective,
+                        cli_env_override_active: true,
+                    });
+                }
+                Err(e) => {
+                    eprintln!(
+                        "xuanwu: 忽略环境变量 {}={:?}: {}",
+                        PREFERRED_CLI_ENV_KEY,
+                        raw,
+                        e
+                    );
+                }
+            }
+        }
+    }
+    Ok(WorkspaceSettingsSnapshot {
+        effective_preferred_cli: file.preferred_cli.clone(),
+        preferred_cli: file.preferred_cli,
+        cli_env_override_active: false,
+    })
+}
