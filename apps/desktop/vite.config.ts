@@ -1,37 +1,47 @@
+import { createRequire } from "node:module";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
 
+const require = createRequire(import.meta.url);
+// CJS 默认导出：在 ESM 配置里用 require 拿到实际 plugin 函数。
+const monacoEditorPlugin = require("vite-plugin-monaco-editor")
+  .default as (opts?: { languageWorkers?: string[] }) => object;
+
 // https://vite.dev/config/
-export default defineConfig(async () => ({
-  plugins: [react()],
-
-  test: {
-    environment: "node",
-    include: ["src/**/*.test.ts"],
-  },
-
-  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
-  //
-  // 1. prevent Vite from obscuring rust errors
-  clearScreen: false,
-  // 2. tauri expects a fixed port, fail if that port is not available
-  server: {
-    port: 1420,
-    strictPort: true,
-    host: host || false,
-    hmr: host
-      ? {
-          protocol: "ws",
-          host,
-          port: 1421,
-        }
-      : undefined,
-    watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**"],
+export default defineConfig(async () => {
+  return {
+    plugins: [
+      react(),
+      // Monaco：仅基础 worker；settings.toml 使用 yaml 高亮近似键值。
+      monacoEditorPlugin({ languageWorkers: ["editorWorkerService"] }),
+    ],
+    optimizeDeps: {
+      include: ["monaco-editor"],
     },
-  },
-}));
+
+    test: {
+      environment: "node",
+      include: ["src/**/*.test.ts"],
+    },
+
+    clearScreen: false,
+    server: {
+      port: 1420,
+      strictPort: true,
+      host: host || false,
+      hmr: host
+        ? {
+            protocol: "ws",
+            host,
+            port: 1421,
+          }
+        : undefined,
+      watch: {
+        ignored: ["**/src-tauri/**"],
+      },
+    },
+  };
+});

@@ -1,11 +1,14 @@
 import { useState, useEffect } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { Terminal } from "./components/Terminal";
 import { Sidebar } from "./components/Sidebar";
 import { AIDriverLog } from "./components/AIDriverLog";
 import { WorkspaceSettingsPanel } from "./components/WorkspaceSettingsPanel";
+import { GlobalSettingsPanel } from "./components/GlobalSettingsPanel";
 import { WorkspaceOnboardingSelection } from "./components/WorkspaceOnboardingSelection";
+import { TaskComposer } from "./components/TaskComposer";
 import { PREFERRED_CLI_AUTO, PreferredCliValue } from "./lib/preferredCli";
 import { LLM_PROVIDER_AUTO, LlmProviderValue } from "./lib/llmProviders";
 import {
@@ -13,14 +16,34 @@ import {
   type LlmHealthEntry,
 } from "./lib/aiDriverHealth";
 import type { GlobalSettings } from "./lib/globalSettings";
-import { CMD_OPEN_GLOBAL_XUANWU_SETTINGS } from "./lib/tauriCommands";
+import {
+  extractAtReferences,
+  referencesFromTaskParts,
+} from "./lib/taskReferences";
 
 import "./App.css";
+import "./components/globalSettingsDialog.css";
 
+/** 解析底部多行草稿：首行标题，其余合并为 notes（P-REFINE）。 */
+function parseNewTaskDraft(raw: string): { title: string; notes?: string } {
+  const t = raw.trim();
+  if (!t) return { title: "New task" };
+  const lines = t.split("\n");
+  const title = lines[0]?.trim() || "New task";
+  const rest = lines.slice(1).join("\n").trim();
+  return rest ? { title, notes: rest } : { title };
+}
+
+/** 与 Rust `TaskRecord` / RFC 0009 / 0011 对齐（多余字段由磁盘往返保留）。 */
 interface Task {
   id: string;
   title: string;
+  notes?: string;
+  /** RFC 0011 Phase B：显式引用路径（与正文 `@` 同步）。 */
+  references?: string[];
   status: "running" | "queued" | "cancelled" | "done";
+  enqueuedAt?: string;
+  runStartedAt?: string;
 }
 
 interface WorkspaceSettingsSnapshot {
@@ -46,8 +69,13 @@ function App() {
   
   const [terminalEpoch, setTerminalEpoch] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false);
   const [onboardingError, setOnboardingError] = useState<string | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
+  /** 底部输入：首行为标题，其余为备注（RFC 0009 / P-REFINE）。 */
+  const [newTaskDraft, setNewTaskDraft] = useState("");
+  /** RFC 0011：侧边栏当前选中的文件（工作区相对路径）。 */
+  const [activeFilePath, setActiveFilePath] = useState<string | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
   const [llmHealth, setLlmHealth] = useState<LlmHealthEntry[]>([]);
 
@@ -68,6 +96,7 @@ function App() {
       }
     };
     initGlobal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot bootstrap on mount
   }, []);
 
   const applySettingsSnapshot = (s: WorkspaceSettingsSnapshot) => {
@@ -86,7 +115,7 @@ function App() {
       return snap;
     } catch (e) {
       console.error("加载工作区设置失败:", e);
-      const defaultSnap = {
+      const defaultSnap: WorkspaceSettingsSnapshot = {
         preferredCli: PREFERRED_CLI_AUTO,
         llmProvider: LLM_PROVIDER_AUTO,
         effectivePreferredCli: PREFERRED_CLI_AUTO,
@@ -95,7 +124,7 @@ function App() {
         llmEnvOverrideActive: false,
         settingsExists: false,
       };
-      applySettingsSnapshot(defaultSnap as any);
+      applySettingsSnapshot(defaultSnap);
       return defaultSnap;
     }
   };
@@ -115,6 +144,7 @@ function App() {
     await refreshWorkspaceSettings(path);
     await loadWorkspaceData(path);
     setWorkspacePath(path);
+    setActiveFilePath(null);
     setTerminalEpoch(0);
     try {
       await invoke("save_global_settings", { lastWorkspace: path } satisfies GlobalSettings);
@@ -123,22 +153,41 @@ function App() {
     }
   };
 
-  // Persistent Cache Sync (RFC 0004)
+  // Persistent Cache Sync (RFC 0004) + 保存后 Rust 侧可触发 0009 runner
   useEffect(() => {
-    if (workspacePath && tasks.length > 0) {
-      const syncData = async () => {
-        try {
-          await invoke("save_workspace_data", {
-            cwd: workspacePath,
-            tasksJson: JSON.stringify(tasks),
-          });
-        } catch (e) {
-          console.error("Failed to sync workspace data:", e);
-        }
-      };
-      syncData();
-    }
+    if (!workspacePath) return;
+    const syncData = async () => {
+      try {
+        await invoke("save_workspace_data", {
+          cwd: workspacePath,
+          tasksJson: JSON.stringify(tasks),
+        });
+      } catch (e) {
+        console.error("Failed to sync workspace data:", e);
+      }
+    };
+    void syncData();
   }, [tasks, workspacePath]);
+
+  /** 后端 task runner 更新 `task.toml` 后同步 UI（避免与本地状态不一致）。 */
+  useEffect(() => {
+    if (!workspacePath) return;
+    const unlistenPromise = listen<{ cwd: string; tasksJson: string }>(
+      "workspace_tasks_updated",
+      (event) => {
+        if (event.payload.cwd !== workspacePath) return;
+        try {
+          const next = JSON.parse(event.payload.tasksJson) as Task[];
+          setTasks(next);
+        } catch (e) {
+          console.error("workspace_tasks_updated 解析失败:", e);
+        }
+      }
+    );
+    return () => {
+      unlistenPromise.then((u) => u());
+    };
+  }, [workspacePath]);
 
   /** 周期探测 oMLX（OpenAI 兼容）与 Ollama 是否可达，供 AI Driver 状态栏使用。 */
   useEffect(() => {
@@ -219,6 +268,11 @@ function App() {
     });
   };
 
+  const handleGlobalSettingsSaved = () => {
+    if (!workspacePath) return;
+    void refreshWorkspaceSettings(workspacePath);
+  };
+
   if (pendingWorkspacePath) {
     return (
       <WorkspaceOnboardingSelection 
@@ -231,41 +285,48 @@ function App() {
   }
 
   if (isInitializing) {
-    return <div className="onboarding-center"><p>Loading Xuanwu Environment...</p></div>;
+    return <div className="onboarding-center"><p>Loading Baize Environment...</p></div>;
   }
 
   if (!workspacePath) {
     return (
-      <div className="onboarding-center">
-        <div className="onboarding-bg-glow"></div>
-        <div className="onboarding-card">
-          <h1>xuanwu (玄武)</h1>
-          <p>
-            Welcome to the AI-driven Terminal workspace. 
-            To begin, select a project folder. Settings will automatically sync to global <code>~/.xuanwu/settings.toml</code>.
-          </p>
-          <button className="open-btn" onClick={handleOpenFolder}>
-            <span>Initialize Workspace</span>
-            <div className="btn-glow"></div>
-          </button>
-          <button
-            type="button"
-            className="onboarding-global-link"
-            onClick={() => {
-              void invoke(CMD_OPEN_GLOBAL_XUANWU_SETTINGS).catch((err) =>
-                console.error("打开全局 xuanwu 设置失败:", err)
-              );
-            }}
-          >
-            打开全局 settings.toml（oMLX / Ollama 等）
-          </button>
+      <>
+        {globalSettingsOpen ? (
+          <GlobalSettingsPanel onClose={() => setGlobalSettingsOpen(false)} />
+        ) : null}
+        <div className="onboarding-center">
+          <div className="onboarding-bg-glow"></div>
+          <div className="onboarding-card">
+            <h1>Baize</h1>
+            <p>
+              Welcome to the AI-driven Terminal workspace. 
+              To begin, select a project folder. Settings will automatically sync to global <code>~/.xuanwu/settings.toml</code>.
+            </p>
+            <button className="open-btn" onClick={handleOpenFolder}>
+              <span>Initialize Workspace</span>
+              <div className="btn-glow"></div>
+            </button>
+            <button
+              type="button"
+              className="onboarding-global-link"
+              onClick={() => setGlobalSettingsOpen(true)}
+            >
+              全局设置（oMLX / Ollama）
+            </button>
+          </div>
         </div>
-      </div>
+      </>
     );
   }
 
   return (
     <div className="layout-container">
+      {globalSettingsOpen ? (
+        <GlobalSettingsPanel
+          onClose={() => setGlobalSettingsOpen(false)}
+          onSaved={handleGlobalSettingsSaved}
+        />
+      ) : null}
       {settingsOpen ? (
         <WorkspaceSettingsPanel
           workspacePath={workspacePath}
@@ -287,6 +348,8 @@ function App() {
         cliEnvOverrideActive={cliEnvOverrideActive}
         llmEnvOverrideActive={llmEnvOverrideActive}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenGlobalSettings={() => setGlobalSettingsOpen(true)}
+        onActiveFileChange={setActiveFilePath}
       />
 
       <main className="main-content">
@@ -332,47 +395,144 @@ function App() {
           {tasks.map((task) => (
             <div key={task.id} className={`task-card ${task.status}`}>
               <div className="task-card-header">
-                <span className="task-title">{task.title}</span>
+                <input
+                  className="task-title-input"
+                  value={task.title}
+                  onChange={(e) => {
+                    const title = e.target.value;
+                    setTasks((prev) =>
+                      prev.map((t) =>
+                        t.id === task.id
+                          ? {
+                              ...t,
+                              title,
+                              references: referencesFromTaskParts(title, t.notes),
+                            }
+                          : t
+                      )
+                    );
+                  }}
+                  disabled={task.status === "done"}
+                  aria-label="任务标题"
+                />
                 <span className="task-status-badge">{task.status}</span>
               </div>
+              <textarea
+                className="task-notes-input"
+                value={task.notes ?? ""}
+                placeholder="备注（供 P-REFINE 使用）；可用 @path 列入引用"
+                onChange={(e) => {
+                  const notes = e.target.value;
+                  setTasks((prev) =>
+                    prev.map((t) =>
+                      t.id === task.id
+                        ? {
+                            ...t,
+                            notes,
+                            references: referencesFromTaskParts(t.title, notes),
+                          }
+                        : t
+                    )
+                  );
+                }}
+                disabled={task.status === "done" || task.status === "cancelled"}
+                rows={2}
+              />
+              {task.references && task.references.length > 0 ? (
+                <div className="task-refs" title="持久化至 task.toml，并入 P-REFINE">
+                  <span className="task-refs-label">references</span>
+                  {task.references.map((r) => (
+                    <code key={r} className="task-ref-chip">
+                      {r}
+                    </code>
+                  ))}
+                </div>
+              ) : null}
               <div className="task-card-footer">
-                {task.status !== "done" && (
-                  <button type="button" className="task-action-btn">
-                    {task.status === "cancelled" ? "Retry" : "Cancel"}
+                {task.status === "running" && (
+                  <button
+                    type="button"
+                    className="task-action-btn"
+                    onClick={() => {
+                      if (!workspacePath) return;
+                      void invoke("task_mark_done", {
+                        cwd: workspacePath,
+                        taskId: task.id,
+                      }).catch((e) => console.error("task_mark_done 失败:", e));
+                    }}
+                  >
+                    Done
+                  </button>
+                )}
+                {(task.status === "queued" || task.status === "running") && (
+                  <button
+                    type="button"
+                    className="task-action-btn"
+                    onClick={() => {
+                      if (!workspacePath) return;
+                      void invoke("task_mark_cancelled", {
+                        cwd: workspacePath,
+                        taskId: task.id,
+                      }).catch((e) =>
+                        console.error("task_mark_cancelled 失败:", e)
+                      );
+                    }}
+                  >
+                    Cancel
                   </button>
                 )}
                 {task.status === "cancelled" && (
-                  <button type="button" className="task-action-btn">
-                    Delete
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="task-action-btn"
+                      onClick={() =>
+                        setTasks((prev) =>
+                          prev.map((t) =>
+                            t.id === task.id ? { ...t, status: "queued" as const } : t
+                          )
+                        )
+                      }
+                    >
+                      Retry
+                    </button>
+                    <button
+                      type="button"
+                      className="task-action-btn"
+                      onClick={() =>
+                        setTasks((prev) => prev.filter((t) => t.id !== task.id))
+                      }
+                    >
+                      Delete
+                    </button>
+                  </>
                 )}
               </div>
             </div>
           ))}
         </div>
-        <div className="rich-input-container">
-          <textarea className="rich-input" placeholder="Ask anything about this project..." />
-          <div className="input-toolbar">
-            <button
-              type="button"
-              onClick={() =>
-                setTasks((prev) => [
-                  ...prev,
-                  {
-                    id: crypto.randomUUID(),
-                    title: "New task",
-                    status: "queued",
-                  },
-                ])
-              }
-            >
-              Add Task
-            </button>
-            <button type="button" className="primary">
-              Execute
-            </button>
-          </div>
-        </div>
+        <TaskComposer
+          workspacePath={workspacePath}
+          activeFilePath={activeFilePath}
+          draft={newTaskDraft}
+          onDraftChange={setNewTaskDraft}
+          onEnqueue={() => {
+            const { title, notes } = parseNewTaskDraft(newTaskDraft);
+            const references = extractAtReferences(newTaskDraft.trim());
+            setTasks((prev) => [
+              ...prev,
+              {
+                id: crypto.randomUUID(),
+                title,
+                ...(notes ? { notes } : {}),
+                ...(references.length > 0 ? { references } : {}),
+                status: "queued",
+                enqueuedAt: new Date().toISOString(),
+              },
+            ]);
+            setNewTaskDraft("");
+          }}
+        />
       </aside>
     </div>
   );

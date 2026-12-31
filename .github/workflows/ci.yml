@@ -1,0 +1,56 @@
+# 与 AGENTS.md「建议 pre-merge 校验」对齐：前端 Vitest + tsc，Rust cargo test。
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux dependencies (Tauri / native crates)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            libayatana-appindicator3-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            librsvg2-dev \
+            patchelf
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+
+      - name: Vitest (desktop)
+        run: pnpm --filter desktop test
+
+      - name: ESLint (desktop)
+        run: pnpm --filter desktop lint
+
+      - name: TypeScript (desktop)
+        run: pnpm --filter desktop exec tsc --noEmit
+
+      - name: cargo test (src-tauri)
+        run: cd apps/desktop/src-tauri && cargo test

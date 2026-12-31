@@ -68,6 +68,8 @@ body, #root {
   flex-direction: column;
   padding: 20px 16px;
   gap: 24px;
+  overflow-x: visible;
+  min-height: 0;
 }
 
 /* Typography & Headers */
@@ -499,7 +501,69 @@ body, #root {
 .task-card-header {
     display: flex;
     justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.task-title-input {
+    flex: 1;
+    min-width: 0;
+    background: var(--bg-header);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    color: var(--text-main);
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    padding: 6px 8px;
+}
+
+.task-title-input:disabled {
+    opacity: 0.65;
+}
+
+.task-notes-input {
+    width: 100%;
+    background: var(--bg-header);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-family: inherit;
+    line-height: 1.4;
+    padding: 8px;
+    resize: vertical;
+    min-height: 44px;
+}
+
+.task-notes-input:disabled {
+    opacity: 0.55;
+}
+
+.task-refs {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    color: var(--text-muted);
+}
+
+.task-refs-label {
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-weight: 700;
+    margin-right: 2px;
+}
+
+.task-ref-chip {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--bg-header);
+    border: 1px solid var(--border-color);
+    color: var(--accent-primary);
 }
 
 .task-title {
@@ -555,11 +619,91 @@ body, #root {
     color: var(--text-main);
 }
 
-/* Rich Input - Pro Max */
+/* Rich Input - Pro Max (RFC 0011: TaskComposer + @ picker) */
 .rich-input-container {
   margin-top: auto;
   padding-top: 20px;
   border-top: 1px solid var(--border-color);
+}
+
+.task-composer-wrap {
+  position: relative;
+  z-index: 5;
+  overflow: visible;
+}
+
+.task-composer-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 8px;
+  line-height: 1.45;
+}
+
+.task-composer-file {
+  margin-left: 6px;
+  font-size: 10px;
+  color: var(--accent-primary);
+}
+
+.task-composer-muted {
+  margin-left: 4px;
+  opacity: 0.75;
+}
+
+.at-picker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin-top: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+  z-index: 50;
+  list-style: none;
+  background: var(--bg-header);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  padding: 4px 0;
+}
+
+.at-picker-item {
+  padding: 6px 12px;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.at-picker-item:hover,
+.at-picker-active {
+  background: rgba(59, 130, 246, 0.15);
+  color: var(--accent-primary);
+}
+
+.at-picker-muted {
+  cursor: default;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.rich-input-container .input-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.input-toolbar button.secondary {
+  background: transparent;
+  border-style: dashed;
+  opacity: 0.85;
+}
+
+.input-toolbar button.secondary:hover {
+  opacity: 1;
+  border-style: solid;
 }
 
 /* Workspace Layout - 3 Panes */
@@ -1256,4 +1400,69 @@ body, #root {
 .settings-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.settings-panel--monaco {
+  max-width: min(960px, 96vw);
+}
+
+.global-settings-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.global-settings-tab {
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--border-color);
+  background: rgba(15, 23, 42, 0.5);
+  color: var(--text-muted);
+}
+
+.global-settings-tab.active {
+  border-color: var(--accent-primary);
+  color: var(--text-main);
+  background: rgba(99, 102, 241, 0.12);
+}
+
+.global-settings-monaco-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.45;
+  margin: 0 0 10px 0;
+}
+
+.global-settings-monaco-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.global-settings-dirty {
+  font-size: 11px;
+  font-weight: 600;
+  color: #fbbf24;
+}
+
+.global-settings-monaco-loading {
+  height: 420px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--border-color);
+  border-radius: 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.global-settings-monaco-wrap {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 16px;
 }

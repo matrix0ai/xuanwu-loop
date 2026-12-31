@@ -65,8 +65,8 @@ export function Terminal({ workspacePath, preferredCli }: TerminalProps) {
 
     // Diagnostics
     if (!hasSpawned.current) {
-      xterm.writeln("\x1b[1;36m[xuanwu]\x1b[0m Initializing terminal engine...");
-      xterm.writeln(`\x1b[1;36m[xuanwu]\x1b[0m Target: \x1b[1;33m${preferredCli || "default shell"}\x1b[0m`);
+      xterm.writeln("\x1b[1;36m[Baize]\x1b[0m Initializing terminal engine...");
+      xterm.writeln(`\x1b[1;36m[Baize]\x1b[0m Target: \x1b[1;33m${preferredCli || "default shell"}\x1b[0m`);
       
       hasSpawned.current = true;
       void spawnAiCliSessionWithFallback(
@@ -74,17 +74,24 @@ export function Terminal({ workspacePath, preferredCli }: TerminalProps) {
         preferredCli,
         invoke,
         (cmd, err) => {
-          xterm.writeln(`\x1b[1;31m[xuanwu] Error spawning ${String(cmd)}:\x1b[0m ${String(err)}`);
+          xterm.writeln(`\x1b[1;31m[Baize] Error spawning ${String(cmd)}:\x1b[0m ${String(err)}`);
           console.warn(`Failed to spawn ${String(cmd)}, trying next:`, err);
         }
-      ).catch((e) => {
-        xterm.writeln(`\x1b[1;31m[xuanwu] Critical spawn failure:\x1b[0m ${String(e)}`);
-        console.error(e);
-      });
+      )
+        .then(() => {
+          // PTY 注册后再跑任务队列，避免入队早于 spawn 导致一直 queued（RFC 0009 / 0011）。
+          void invoke("try_run_task_queue", { cwd: workspacePath }).catch((e) => {
+            console.error("try_run_task_queue after PTY spawn:", e);
+          });
+        })
+        .catch((e) => {
+          xterm.writeln(`\x1b[1;31m[Baize] Critical spawn failure:\x1b[0m ${String(e)}`);
+          console.error(e);
+        });
     } else {
-      // Handle React strict-mode remount smoothly
-      xterm.writeln("\x1b[1;36m[xuanwu]\x1b[0m Engine re-attached locally.");
-      invoke("p_input", { data: "\r" }).catch(console.error);
+      // Same React tree instance, workspace/CLI unchanged: effect re-ran after fit/attach only.
+      // Never inject PTY keys unless the user types (no synthetic Enter).
+      xterm.writeln("\x1b[1;36m[Baize]\x1b[0m Engine re-attached locally.");
     }
 
     // 2. Listen for output

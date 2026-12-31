@@ -75,6 +75,38 @@ pub fn write_disk(settings: &GlobalSettings) -> Result<(), String> {
     std::fs::write(&path, content).map_err(|e| e.to_string())
 }
 
+/// 读取磁盘上的 `settings.toml` 原文；不存在则返回默认结构的 pretty TOML（与结构化写入一致）。
+pub fn read_raw() -> Result<String, String> {
+    let path = settings_path()?;
+    if !path.exists() {
+        return toml::to_string_pretty(&GlobalSettings::default()).map_err(|e| e.to_string());
+    }
+    std::fs::read_to_string(&path).map_err(|e| e.to_string())
+}
+
+/// 校验字符串是否为合法 TOML（空串视为可保存，将写入空文件）。
+pub fn validate_raw_toml(raw: &str) -> Result<(), String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    trimmed
+        .parse::<toml::Table>()
+        .map(|_| ())
+        .map_err(|e| format!("TOML 语法无效: {e}"))
+}
+
+/// 将 **完整** 文件内容写回磁盘（覆盖）；写入前做 TOML 语法校验。
+pub fn write_raw_disk(content: &str) -> Result<(), String> {
+    validate_raw_toml(content)?;
+    let path = settings_path()?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| "无效的全局设置路径".to_string())?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    std::fs::write(&path, content).map_err(|e| e.to_string())
+}
+
 fn trim_base(url: &str) -> String {
     url.trim().trim_end_matches('/').to_string()
 }
@@ -164,6 +196,16 @@ mod tests {
         assert_eq!(m.omlx_api_key, Some("secret".into()));
         assert_eq!(m.ollama_url, Some("http://ollama".into()));
         assert_eq!(m.ollama_model, Some("phi3".into()));
+    }
+
+    #[test]
+    fn validate_raw_accepts_table() {
+        assert!(validate_raw_toml(r#"last_workspace = "/project""#).is_ok());
+    }
+
+    #[test]
+    fn validate_raw_rejects_invalid() {
+        assert!(validate_raw_toml("not toml [[[").is_err());
     }
 
     #[test]

@@ -13,7 +13,13 @@ import {
   XUANWU_PREFERRED_CLI_ENV,
 } from "../lib/xuanwuEnv";
 import type { GlobalSettings } from "../lib/globalSettings";
-import { CMD_OPEN_GLOBAL_XUANWU_SETTINGS } from "../lib/tauriCommands";
+import {
+  emptyGlobalLlmForm,
+  globalLlmFormFromSettings,
+  globalLlmFormToSavePayload,
+  type GlobalLlmFormState,
+} from "../lib/globalLlmForm";
+import { GlobalLlmSettingsFields } from "./GlobalLlmSettingsFields";
 
 export interface WorkspaceSettingsPanelProps {
   workspacePath: string;
@@ -48,12 +54,7 @@ export function WorkspaceSettingsPanel({
   const [selectedLlm, setSelectedLlm] = useState<string>(initialLlmFromFile);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [globalOmlxUrl, setGlobalOmlxUrl] = useState("");
-  const [globalOmlxApiKey, setGlobalOmlxApiKey] = useState("");
-  const [globalOmlxModel, setGlobalOmlxModel] = useState("");
-  const [globalOllamaUrl, setGlobalOllamaUrl] = useState("");
-  const [globalOllamaApiKey, setGlobalOllamaApiKey] = useState("");
-  const [globalOllamaModel, setGlobalOllamaModel] = useState("");
+  const [globalLlm, setGlobalLlm] = useState<GlobalLlmFormState>(emptyGlobalLlmForm);
 
   useEffect(() => {
     setSelectedCli(initialCliFromFile);
@@ -64,12 +65,7 @@ export function WorkspaceSettingsPanel({
     let cancelled = false;
     void invoke<GlobalSettings>("get_global_settings").then((g) => {
       if (!cancelled) {
-        setGlobalOmlxUrl(g.omlxUrl ?? "");
-        setGlobalOmlxApiKey(g.omlxApiKey ?? "");
-        setGlobalOmlxModel(g.omlxModel ?? "");
-        setGlobalOllamaUrl(g.ollamaUrl ?? "");
-        setGlobalOllamaApiKey(g.ollamaApiKey ?? "");
-        setGlobalOllamaModel(g.ollamaModel ?? "");
+        setGlobalLlm(globalLlmFormFromSettings(g));
       }
     });
     return () => {
@@ -77,14 +73,8 @@ export function WorkspaceSettingsPanel({
     };
   }, []);
 
-  const handleOpenGlobalToml = async () => {
-    setError(null);
-    try {
-      await invoke(CMD_OPEN_GLOBAL_XUANWU_SETTINGS);
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      setError(message || "无法打开全局设置文件");
-    }
+  const patchGlobalLlm = (patch: Partial<GlobalLlmFormState>) => {
+    setGlobalLlm((prev) => ({ ...prev, ...patch }));
   };
 
   const handleSave = async () => {
@@ -96,14 +86,7 @@ export function WorkspaceSettingsPanel({
         preferredCli: selectedCli,
         llmProvider: selectedLlm,
       });
-      await invoke("save_global_settings", {
-        omlxUrl: globalOmlxUrl,
-        omlxApiKey: globalOmlxApiKey,
-        omlxModel: globalOmlxModel,
-        ollamaUrl: globalOllamaUrl,
-        ollamaApiKey: globalOllamaApiKey,
-        ollamaModel: globalOllamaModel,
-      });
+      await invoke("save_global_settings", globalLlmFormToSavePayload(globalLlm));
       onSettingsSaved();
       onClose();
     } catch (e) {
@@ -161,92 +144,7 @@ export function WorkspaceSettingsPanel({
           )}
         </div>
 
-        <div className="settings-global-open-row">
-          <button type="button" className="settings-btn secondary" onClick={() => void handleOpenGlobalToml()}>
-            打开全局 settings.toml
-          </button>
-          <span className="settings-global-open-hint">在用户默认编辑器中打开 ~/.xuanwu/settings.toml</span>
-        </div>
-
-        <fieldset className="settings-fieldset settings-global-llm">
-          <legend>全局 oMLX（~/.xuanwu/settings.toml）</legend>
-          <p className="settings-radio-desc" style={{ marginTop: 0 }}>
-            OpenAI 兼容接口；留空则删除该项。环境变量优先。
-          </p>
-          <label className="settings-text-row">
-            <span className="settings-text-label">基础 URL</span>
-            <input
-              type="url"
-              className="settings-text-input"
-              value={globalOmlxUrl}
-              onChange={(e) => setGlobalOmlxUrl(e.target.value)}
-              placeholder="http://127.0.0.1:8989"
-              autoComplete="off"
-            />
-          </label>
-          <label className="settings-text-row">
-            <span className="settings-text-label">默认模型 id</span>
-            <input
-              type="text"
-              className="settings-text-input"
-              value={globalOmlxModel}
-              onChange={(e) => setGlobalOmlxModel(e.target.value)}
-              placeholder="留空则从 /v1/models 推断"
-              autoComplete="off"
-            />
-          </label>
-          <label className="settings-text-row">
-            <span className="settings-text-label">API Key</span>
-            <input
-              type="password"
-              className="settings-text-input"
-              value={globalOmlxApiKey}
-              onChange={(e) => setGlobalOmlxApiKey(e.target.value)}
-              placeholder="Bearer 令牌"
-              autoComplete="off"
-            />
-          </label>
-        </fieldset>
-
-        <fieldset className="settings-fieldset settings-global-llm">
-          <legend>全局 Ollama（~/.xuanwu/settings.toml）</legend>
-          <p className="settings-radio-desc" style={{ marginTop: 0 }}>
-            本地或远程 Ollama HTTP API；API Key 仅在经网关时需要。环境变量优先。
-          </p>
-          <label className="settings-text-row">
-            <span className="settings-text-label">基础 URL</span>
-            <input
-              type="url"
-              className="settings-text-input"
-              value={globalOllamaUrl}
-              onChange={(e) => setGlobalOllamaUrl(e.target.value)}
-              placeholder="http://127.0.0.1:11434"
-              autoComplete="off"
-            />
-          </label>
-          <label className="settings-text-row">
-            <span className="settings-text-label">默认模型名</span>
-            <input
-              type="text"
-              className="settings-text-input"
-              value={globalOllamaModel}
-              onChange={(e) => setGlobalOllamaModel(e.target.value)}
-              placeholder="留空则从 /api/tags 取第一个"
-              autoComplete="off"
-            />
-          </label>
-          <label className="settings-text-row">
-            <span className="settings-text-label">API Key（可选）</span>
-            <input
-              type="password"
-              className="settings-text-input"
-              value={globalOllamaApiKey}
-              onChange={(e) => setGlobalOllamaApiKey(e.target.value)}
-              placeholder="网关 Bearer"
-              autoComplete="off"
-            />
-          </label>
-        </fieldset>
+        <GlobalLlmSettingsFields state={globalLlm} onPatch={patchGlobalLlm} />
 
         <div className="settings-columns">
           <fieldset className="settings-fieldset">

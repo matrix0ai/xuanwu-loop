@@ -14,6 +14,12 @@ This skill manages the Tauri monorepo for "xuanwu (玄武)", ensuring consistent
   - Exported as `@xuanwu/ui`.
 - **`packages/config-*/`**: Shared linting and TS configurations.
 
+## 📌 Package manager (mandatory)
+
+- This repo is **pnpm-only**: root `package.json` sets `packageManager` and `preinstall` runs `npx only-allow pnpm`.
+- **Do not** run `npm install` / `npm ci` in the repo or under `apps/desktop` — use **`pnpm install`** from the **monorepo root**, or **`pnpm add --filter desktop <pkg>`** for deps.
+- Lockfile: **`pnpm-lock.yaml`** only; `package-lock.json` is ignored — if it appears, delete it and re-run `pnpm install` at root.
+
 ## 🛠 Common Workflows
 
 ### 🏎 Running Development Servers
@@ -27,6 +33,7 @@ This skill manages the Tauri monorepo for "xuanwu (玄武)", ensuring consistent
 ### 🖥 Tauri Specifics
 - Sync Tauri core configuration: Edit `apps/desktop/src-tauri/tauri.conf.json`.
 - Rust logic (PTY integration): Located in `apps/desktop/src-tauri/src/main.rs`.
+- **IPC review:** When editing `invoke()` (TS/TSX) or `#[tauri::command]` (Rust), follow `.cursor/skills/tauri-ipc-review/SKILL.md` so camelCase/snake_case cannot drift.
 
 ---
 

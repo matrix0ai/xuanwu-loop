@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { CMD_OPEN_GLOBAL_XUANWU_SETTINGS } from "../lib/tauriCommands";
+import { toWorkspaceRelativePath } from "../lib/workspaceRelativePath";
 
 interface FileInfo {
   name: string;
@@ -20,6 +20,9 @@ interface SidebarProps {
   cliEnvOverrideActive: boolean;
   llmEnvOverrideActive: boolean;
   onOpenSettings: () => void;
+  onOpenGlobalSettings: () => void;
+  /** RFC 0011：资源管理器中选中文件时回调（工作区相对 POSIX 路径） */
+  onActiveFileChange?: (relativePath: string | null) => void;
 }
 
 // Extension → color mapping
@@ -69,20 +72,36 @@ const IconRefresh = () => (
 );
 
 // ------- Recursive file tree node -------
-function TreeNode({ item, depth }: { item: FileInfo; depth: number }) {
+function TreeNode({
+  item,
+  depth,
+  workspaceRoot,
+  onActiveFileChange,
+}: {
+  item: FileInfo;
+  depth: number;
+  workspaceRoot: string;
+  onActiveFileChange?: (relativePath: string | null) => void;
+}) {
   const [children, setChildren] = useState<FileInfo[] | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const toggle = async (e: React.MouseEvent) => {
+  const handleRowClick = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!item.isDir) return;
+    if (!item.isDir) {
+      const rel = toWorkspaceRelativePath(workspaceRoot, item.path);
+      onActiveFileChange?.(rel);
+      return;
+    }
     if (!expanded && children === null) {
       setLoading(true);
       try {
         const result = await invoke<FileInfo[]>("list_files", { cwd: item.path });
         setChildren(result);
-      } catch {}
+      } catch {
+        void 0;
+      }
       setLoading(false);
     }
     setExpanded((v) => !v);
@@ -93,7 +112,7 @@ function TreeNode({ item, depth }: { item: FileInfo; depth: number }) {
       <div
         className={`tree-row ${item.isDir ? "tree-dir" : "tree-file"}`}
         style={{ paddingLeft: `${depth * 14 + 4}px` }}
-        onClick={toggle}
+        onClick={handleRowClick}
         title={item.path}
       >
         {/* indent guides */}
@@ -121,7 +140,15 @@ function TreeNode({ item, depth }: { item: FileInfo; depth: number }) {
         <div>
           {children.length === 0
             ? <div className="tree-empty" style={{ paddingLeft: `${(depth + 1) * 14 + 4}px` }}>empty</div>
-            : children.map((c) => <TreeNode key={c.path} item={c} depth={depth + 1} />)}
+            : children.map((c) => (
+                <TreeNode
+                  key={c.path}
+                  item={c}
+                  depth={depth + 1}
+                  workspaceRoot={workspaceRoot}
+                  onActiveFileChange={onActiveFileChange}
+                />
+              ))}
         </div>
       )}
     </div>
@@ -136,33 +163,44 @@ export function Sidebar({
   cliEnvOverrideActive,
   llmEnvOverrideActive,
   onOpenSettings,
+  onOpenGlobalSettings,
+  onActiveFileChange,
 }: SidebarProps) {
   const [files, setFiles] = useState<FileInfo[]>([]);
   const [git, setGit] = useState<GitStatus | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const refreshFiles = async () => {
+  const refreshFiles = useCallback(async () => {
     setLoading(true);
     try {
       const r = await invoke<FileInfo[]>("list_files", { cwd: workspacePath });
       setFiles(r);
-    } catch {}
+    } catch {
+      void 0;
+    }
     setLoading(false);
-  };
+  }, [workspacePath]);
 
-  const refreshGit = async () => {
+  const refreshGit = useCallback(async () => {
     try {
       const r = await invoke<GitStatus>("get_git_status", { cwd: workspacePath });
       setGit(r);
-    } catch {}
-  };
+    } catch {
+      void 0;
+    }
+  }, [workspacePath]);
 
   useEffect(() => {
-    refreshFiles();
-    refreshGit();
-    const t = setInterval(refreshGit, 10000);
+    if (!workspacePath) return;
+    void (async () => {
+      await refreshFiles();
+      await refreshGit();
+    })();
+    const t = setInterval(() => {
+      void refreshGit();
+    }, 10000);
     return () => clearInterval(t);
-  }, [workspacePath]);
+  }, [workspacePath, refreshFiles, refreshGit]);
 
   const basename = workspacePath.split(/[/\\]/).pop() || workspacePath;
 
@@ -188,7 +226,15 @@ export function Sidebar({
         <div className="sb-tree-wrap">
           {loading
             ? <div className="sb-loading">Loading...</div>
-            : files.map((f) => <TreeNode key={f.path} item={f} depth={0} />)
+            : files.map((f) => (
+                <TreeNode
+                  key={f.path}
+                  item={f}
+                  depth={0}
+                  workspaceRoot={workspacePath}
+                  onActiveFileChange={onActiveFileChange}
+                />
+              ))
           }
         </div>
       </div>
@@ -224,12 +270,8 @@ export function Sidebar({
           <button
             type="button"
             className="sb-global-btn"
-            title="~/.xuanwu/settings.toml"
-            onClick={() => {
-              void invoke(CMD_OPEN_GLOBAL_XUANWU_SETTINGS).catch((err) =>
-                console.error("打开全局 xuanwu 设置失败:", err)
-              );
-            }}
+            title="在应用内编辑 ~/.xuanwu/settings.toml 中的 LLM 端点"
+            onClick={onOpenGlobalSettings}
           >
             全局配置
           </button>

@@ -1,6 +1,13 @@
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
-use regex::Regex;
 use serde::{Deserialize, Serialize};
+
+/// MCP `inspect_pty_buffer` 与 HTTP `/v1/buffer` 共用参数（camelCase）。
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct McpInspectPtyBufferArgs {
+    label: String,
+    max_bytes: Option<usize>,
+}
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -12,6 +19,11 @@ use tauri_plugin_opener::OpenerExt;
 mod global_settings;
 mod ai_driver;
 mod workspace_settings;
+mod task_runner;
+mod ai_driver_log;
+mod host_cli_patterns;
+mod idle_observe;
+mod mcp_http;
 
 use workspace_settings::WorkspaceSettingsSnapshot;
 
@@ -21,7 +33,7 @@ const AI_DRIVER_DEBOUNCE: Duration = Duration::from_secs(4);
 static AI_DRIVER_LAST_FIRE: LazyLock<Mutex<HashMap<String, Instant>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct SessionManager {
     // Maps window label to its PTY session
     pub sessions: Arc<Mutex<HashMap<String, Arc<Mutex<PtySession>>>>>,
@@ -42,7 +54,7 @@ struct PtyOutput {
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
-struct AIDriverMsg {
+pub struct AIDriverMsg {
     pub session_id: String,
     pub thought: String,
     pub action: String,
@@ -50,6 +62,11 @@ struct AIDriverMsg {
     pub backend: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_replied: Option<bool>,
+    /// RFC 0009：任务队列阶段遥测。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub task_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
 }
 
 #[tauri::command]
@@ -70,6 +87,18 @@ async fn spawn_session<R: Runtime>(
             pixel_height: 0,
         })
         .map_err(|e| e.to_string())?;
+
+    let cwd_str = cwd.clone().unwrap_or_else(|| ".".to_string());
+    let (effective_cli_for_ai, effective_llm_for_ai) =
+        workspace_settings::read_settings_snapshot(&cwd_str)
+            .map(|s| (s.effective_preferred_cli, s.effective_llm_provider))
+            .unwrap_or_else(|_| ("auto".to_string(), "auto".to_string()));
+    let cli_for_patterns = command
+        .as_ref()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| effective_cli_for_ai.clone());
 
     let cmd_str = command.unwrap_or_else(|| {
         if cfg!(windows) {
@@ -105,10 +134,6 @@ async fn spawn_session<R: Runtime>(
 
     let session_id = window_label.clone();
 
-    let cwd_str = cwd.clone().unwrap_or_else(|| ".".to_string());
-    let effective_llm_for_ai = workspace_settings::read_settings_snapshot(&cwd_str)
-        .map(|s| s.effective_llm_provider)
-        .unwrap_or_else(|_| "auto".to_string());
     let app_handle = window.app_handle().clone();
     let sessions_for_ai = state.sessions.clone();
 
@@ -131,7 +156,8 @@ async fn spawn_session<R: Runtime>(
 
     std::thread::spawn(move || {
         let mut local_buffer = [0u8; 1024];
-        let p_question = Regex::new(r"(?i)\[y/n\]|(?i)proceed\?|(?i)confirm\?").unwrap();
+        // RFC 0005 / 0002：按**实际 spawn 命令**（`auto` 落到 codex 时含 `codex`）组合确认正则
+        let p_question = host_cli_patterns::confirm_prompt_regex(&cli_for_patterns);
 
         loop {
             match reader.read(&mut local_buffer) {
@@ -212,13 +238,16 @@ async fn spawn_session<R: Runtime>(
                             action: "LLM_PENDING".to_string(),
                             backend: None,
                             auto_replied: None,
+                            task_id: None,
+                            phase: None,
                         };
-                        let _ = window_clone.emit("ai_driver_msg", pending);
+                        ai_driver_log::record_and_emit(&window_clone.app_handle(), pending);
 
                         let app = app_handle.clone();
                         let label = session_id.clone();
                         let sessions = sessions_for_ai.clone();
                         let llm_eff = effective_llm_for_ai.clone();
+                        let cli_tag = cli_for_patterns.clone();
                         tauri::async_runtime::spawn(async move {
                             let outcome = ai_driver::run_terminal_decision(
                                 &llm_eff,
@@ -227,21 +256,24 @@ async fn spawn_session<R: Runtime>(
                             )
                             .await;
                             let auto = outcome.auto_replied;
-                            let _ = app.emit(
-                                "ai_driver_msg",
+                            ai_driver_log::record_and_emit(
+                                &app,
                                 AIDriverMsg {
                                     session_id: label.clone(),
                                     thought: outcome.thought,
                                     action: outcome.action,
                                     backend: outcome.backend,
                                     auto_replied: Some(outcome.auto_replied),
+                                    task_id: None,
+                                    phase: None,
                                 },
                             );
                             if auto {
                                 if let Ok(map) = sessions.lock() {
                                     if let Some(sess) = map.get(&label) {
                                         if let Ok(mut s) = sess.lock() {
-                                            let _ = s.writer.write_all(b"y\n");
+                                            let keys = host_cli_patterns::auto_approve_pty_bytes(&cli_tag);
+                                            let _ = s.writer.write_all(keys);
                                             let _ = s.writer.flush();
                                         }
                                     }
@@ -255,6 +287,13 @@ async fn spawn_session<R: Runtime>(
             }
         }
     });
+
+    if let Some(ref path) = cwd {
+        let app = window.app_handle().clone();
+        let sm = state.inner().clone();
+        let cwd_owned = path.clone();
+        task_runner::spawn_dispatch_if_idle(app, sm, cwd_owned);
+    }
 
     Ok(())
 }
@@ -306,16 +345,26 @@ async fn pt_resize(
     Ok(())
 }
 
+/// 持久化 `task.toml`（RFC 0004）。前端传 `{ tasksJson }`，Tauri 映射为参数 `tasks_json`。
 #[tauri::command]
-async fn save_workspace_data(cwd: String, tasksJson: String) -> Result<(), String> {
+async fn save_workspace_data(
+    app: AppHandle,
+    state: tauri::State<'_, SessionManager>,
+    cwd: String,
+    tasks_json: String,
+) -> Result<(), String> {
     let x_dir = Path::new(&cwd).join(".xuanwu");
     let _ = std::fs::create_dir_all(&x_dir).map_err(|e| e.to_string())?;
     let t_file = x_dir.join("task.toml");
-    
-    let tasks: serde_json::Value = serde_json::from_str(&tasksJson).map_err(|e| e.to_string())?;
-    let toml_content = toml::to_string_pretty(&tasks).map_err(|e| e.to_string())?;
-    
+
+    let tasks: Vec<task_runner::TaskRecord> =
+        serde_json::from_str(&tasks_json).map_err(|e| e.to_string())?;
+    let file = task_runner::TaskTomlFile { tasks };
+    let toml_content = toml::to_string_pretty(&file).map_err(|e| e.to_string())?;
+
     std::fs::write(t_file, toml_content).map_err(|e| e.to_string())?;
+    let sm = state.inner().clone();
+    task_runner::spawn_dispatch_if_idle(app, sm, cwd);
     Ok(())
 }
 
@@ -326,8 +375,11 @@ async fn get_workspace_data(cwd: String) -> Result<String, String> {
         return Ok("[]".to_string());
     }
     let raw = std::fs::read_to_string(&t_file).map_err(|e| e.to_string())?;
-    let parsed: serde_json::Value = toml::from_str(&raw).map_err(|e| e.to_string())?;
-    Ok(parsed.to_string())
+    if raw.trim().is_empty() {
+        return Ok("[]".to_string());
+    }
+    let file: task_runner::TaskTomlFile = toml::from_str(&raw).map_err(|e| e.to_string())?;
+    serde_json::to_string(&file.tasks).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -343,10 +395,10 @@ async fn ai_driver_llm_health() -> Result<Vec<ai_driver::LlmHealthEntry>, String
 #[tauri::command]
 async fn save_workspace_settings(
     cwd: String,
-    preferredCli: String,
-    llmProvider: String,
+    preferred_cli: String,
+    llm_provider: String,
 ) -> Result<(), String> {
-    workspace_settings::write_settings(&cwd, &preferredCli, &llmProvider)
+    workspace_settings::write_settings(&cwd, &preferred_cli, &llm_provider)
 }
 
 pub use global_settings::GlobalSettings;
@@ -361,6 +413,18 @@ async fn save_global_settings(input: global_settings::SaveGlobalSettingsInput) -
     let base = global_settings::read_disk();
     let merged = global_settings::merge_into(base, &input);
     global_settings::write_disk(&merged)
+}
+
+/// 读取 `~/.xuanwu/settings.toml` 原始文本（供应用内 Monaco 编辑）。
+#[tauri::command]
+fn get_global_settings_raw() -> Result<String, String> {
+    global_settings::read_raw()
+}
+
+/// 将 Monaco 编辑后的完整 TOML 写回磁盘；语法错误时不覆盖。
+#[tauri::command]
+fn save_global_settings_raw(content: String) -> Result<(), String> {
+    global_settings::write_raw_disk(&content)
 }
 
 /// 在用户默认编辑器中打开 `~/.xuanwu/settings.toml`；若目录或文件不存在则先创建并写入默认结构。
@@ -385,6 +449,70 @@ struct FileInfo {
     name: String,
     is_dir: bool,
     path: String,
+}
+
+/// RFC 0011：`@` 补全用工作区相对路径列表（仅文件；跳过常见大包目录）。
+#[tauri::command]
+fn list_workspace_paths_for_picker(cwd: String) -> Result<Vec<String>, String> {
+    const PICKER_MAX_FILES: usize = 600;
+    const PICKER_MAX_DEPTH: usize = 14;
+    let root = Path::new(&cwd.trim())
+        .canonicalize()
+        .map_err(|e| format!("无法解析工作区路径: {e}"))?;
+    let mut out = Vec::new();
+    collect_picker_paths(&root, &root, 0, PICKER_MAX_DEPTH, PICKER_MAX_FILES, &mut out)?;
+    out.sort();
+    out.dedup();
+    Ok(out)
+}
+
+fn skip_heavy_dir(name: &str) -> bool {
+    matches!(
+        name,
+        "node_modules"
+            | "target"
+            | ".git"
+            | "dist"
+            | "build"
+            | ".next"
+            | ".cargo"
+            | ".pnpm-store"
+    ) || name == ".xuanwu"
+}
+
+fn collect_picker_paths(
+    dir: &Path,
+    root: &Path,
+    depth: usize,
+    max_depth: usize,
+    max_files: usize,
+    out: &mut Vec<String>,
+) -> Result<(), String> {
+    if depth > max_depth || out.len() >= max_files {
+        return Ok(());
+    }
+    let read = std::fs::read_dir(dir).map_err(|e| e.to_string())?;
+    let mut entries: Vec<_> = read.flatten().collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        if out.len() >= max_files {
+            break;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        let path = entry.path();
+        if path.is_dir() {
+            if skip_heavy_dir(&name) {
+                continue;
+            }
+            collect_picker_paths(&path, root, depth + 1, max_depth, max_files, out)?;
+        } else if let Ok(rel) = path.strip_prefix(root) {
+            let s = rel.to_string_lossy().replace('\\', "/");
+            if !s.is_empty() {
+                out.push(s);
+            }
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -448,26 +576,66 @@ fn get_git_status(cwd: String) -> Result<GitStatus, String> {
     Ok(GitStatus { branch, modified: truncated_modified })
 }
 
+#[tauri::command]
+fn mcp_list_pty_sessions(state: tauri::State<'_, SessionManager>) -> Vec<mcp_http::McpPtySessionRow> {
+    mcp_http::list_pty_sessions(&state)
+}
+
+#[tauri::command]
+fn mcp_inspect_pty_buffer(
+    state: tauri::State<'_, SessionManager>,
+    args: McpInspectPtyBufferArgs,
+) -> Result<String, String> {
+    mcp_http::inspect_pty_buffer(&state, &args.label, args.max_bytes)
+}
+
+/// RFC 0003：返回内存中最近若干条 AI Driver 日志（与前端事件同源）。
+#[tauri::command]
+fn get_ai_driver_state() -> Vec<AIDriverMsg> {
+    ai_driver_log::snapshot()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(SessionManager::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            #[cfg(not(mobile))]
+            {
+                let sm = app.state::<SessionManager>();
+                mcp_http::spawn_if_enabled(sm.inner().clone());
+                idle_observe::spawn_idle_heartbeat_if_enabled(
+                    app.handle().clone(),
+                    sm.inner().clone(),
+                );
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             spawn_session,
             p_input,
             pt_resize,
             save_workspace_data,
+            task_runner::try_run_task_queue,
+            task_runner::task_mark_done,
+            task_runner::task_mark_cancelled,
             get_workspace_data,
             get_workspace_settings,
             ai_driver_llm_health,
             save_workspace_settings,
             get_global_settings,
             save_global_settings,
+            get_global_settings_raw,
+            save_global_settings_raw,
             open_global_xuanwu_settings,
             list_files,
-            get_git_status
+            list_workspace_paths_for_picker,
+            get_git_status,
+            mcp_list_pty_sessions,
+            mcp_inspect_pty_buffer,
+            get_ai_driver_state
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
