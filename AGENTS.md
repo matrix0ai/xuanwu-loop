@@ -28,7 +28,10 @@ xuanwu-auto/
 ├── apps/desktop/          # Tauri v2 + React + Vite (main UI)
 ├── crates/                # Tauri-free Rust crates named by function: repo-id, term-screen, tmux-session (workspace root: ./Cargo.toml)
 ├── packages/              # Shared packages (when present)
-├── docs/rfc/              # Numbered specs; **index:** `ROADMAP.md` (repo root)
+├── skills/                # Skills shipped to other agents (xuanwu)
+├── docs/                  # Project page (GitHub Pages)
+├── .spec/                 # RFCs (.spec/rfc/); index: .spec/ROADMAP.md
+├── Cargo.toml             # Rust workspace root
 ├── pnpm-workspace.yaml
 ├── turbo.json             # turbo run lint/build (root dev uses filter, not turbo dev)
 └── AGENTS.md
@@ -81,8 +84,8 @@ cargo test --workspace
 
 ## RFCs & specs
 
-- RFC index: **`ROADMAP.md`** — **Function → RFC** table + RFC list by ID (formerly `docs/rfc/README.md`).
-- **Policy:** `docs/rfc/0007-rfc-authoring-policy.md` — one RFC per coherent topic; **new behavior or public contract → new numbered RFC or revise the owning RFC**; avoid dumping unrelated sections into a single “mega” RFC.
+- RFC index: **`.spec/ROADMAP.md`**. Specs are in `.spec/rfc/`; manage them with the `specify` skill.
+- **Policy:** `.spec/rfc/0007-rfc-authoring-policy.md` — one RFC per coherent topic; **new behavior or public contract → new numbered RFC or revise the owning RFC**; avoid dumping unrelated sections into a single “mega” RFC.
 - Cross-reference relevant RFCs when changing persistence, AI Driver, task queue, LLM backends, or **prompt patterns** (e.g. 0004–0010; **0010** owns named pattern I/O for each LLM call).
 - **Agent bridge (RFC 0003 / 0018):** HTTP on **`127.0.0.1`**, started with the app. Port and token are written to **`~/.xuanwu/bridge.json`** (0600); **`XUANWU_MCP_HTTP_PORT`** / **`XUANWU_MCP_HTTP_TOKEN`** fix them. Every data route needs the token. **`@xuanwu/mcp`** (`packages/mcp`) exposes the task and debug tools; usage is in **`skills/xuanwu/SKILL.md`**. No route may approve or unblock a task.
 - **Loop (RFC 0013 / 0014):** `watch.rs` watches each project's screen; `crates/loop-decider` asks a headless CLI; `crates/task-file` owns `.xuanwu/task.json`. End-to-end check (calls `claude`): `cargo test -p xuanwu -- --ignored`.
@@ -90,10 +93,16 @@ cargo test --workspace
 
 ---
 
+## Toolchain
+
+`tmux` is required at run time. Building `crates/term-screen` on Linux needs **Zig 0.17**; macOS uses a prebuilt library. The optional local model is described in **`README.md`**.
+
+---
+
 ## Testing
 
 - **TS:** `apps/desktop` — Vitest (`src/**/*.test.ts`), run via `pnpm --filter desktop test`.
-- **Rust:** crate tests under `apps/desktop/src-tauri` (`cargo test`).
+- **Rust:** `cargo test --workspace` from the repo root.
 - For new logic, add or extend tests in the same PR when reasonable.
 
 ---
@@ -130,7 +139,7 @@ Use these when editing Tauri/RFC areas instead of inventing divergent process.
 
 ## CI & git hooks
 
-- **GitHub Actions:** **`.github/workflows/ci.yml`** — on push/PR to `main`/`master`, runs on **Ubuntu**: install Linux deps for Tauri-linked crates → **`pnpm install --frozen-lockfile`** → **`pnpm --filter desktop test`** (Vitest) → **`pnpm --filter desktop lint`** (ESLint) → **`pnpm --filter desktop exec tsc --noEmit`** → **`cargo test`** in `apps/desktop/src-tauri`.
+- **GitHub Actions:** **`.github/workflows/ci.yml`** — on push/PR to `main`/`master`, runs on **Ubuntu**: install Linux deps for Tauri-linked crates, `tmux` and Zig → **`pnpm install --frozen-lockfile`** → **`pnpm --filter desktop test`** (Vitest) → **`pnpm --filter desktop lint`** (ESLint) → **`pnpm --filter desktop exec tsc --noEmit`** → **`cargo test --workspace`**.
 - **Husky / lint-staged:** **not** wired in root `package.json` today. If the project adds git hooks later, treat failing hooks as **blocking** and fix the underlying issue (do not bypass without explicit maintainer consent).
 - **Suggested pre-merge checks (run locally):**
 
@@ -139,7 +148,7 @@ pnpm install                    # repo root
 pnpm lint                       # turbo: ESLint in packages that define `lint` (e.g. desktop)
 pnpm --filter desktop test
 pnpm --filter desktop exec tsc --noEmit
-(cd apps/desktop/src-tauri && cargo check && cargo test)
+cargo check --workspace && cargo test --workspace
 ```
 
 ---
@@ -158,5 +167,5 @@ pnpm --filter desktop exec tsc --noEmit
 - **包管理：只用 pnpm**（根目录 `packageManager` + `preinstall: only-allow pnpm`）。禁止依赖 `npm`/`yarn` 或提交 `package-lock.json`（已 gitignore）。
 - **开发：** 根目录 `pnpm dev` / `pnpm build`；**`pnpm lint`**（Turbo + ESLint）；桌面测试 `pnpm --filter desktop test`；改 Rust 后在 `apps/desktop/src-tauri` 跑 `cargo check` / `cargo test`。
 - **技术栈：** Tauri v2 + React 19 + Vite；全局样式变量在 `App.css`；全局设置弹窗用 Radix + Monaco（见上方 Frontend 节）。
-- **规范：** **`ROADMAP.md`** 含 **功能 → RFC** 对照表 + RFC 列表（含 **0009**、**0010** AI Driver prompt patterns）；新功能/契约优先**新 RFC 或修订归属 RFC**，勿堆成单篇大杂烩（`0007`）。
+- **规范：** **`.spec/ROADMAP.md`** 含 **功能 → RFC** 对照表 + RFC 列表（含 **0009**、**0010** AI Driver prompt patterns）；新功能/契约优先**新 RFC 或修订归属 RFC**，勿堆成单篇大杂烩（`0007`）。
 - **CI / Husky：** 已提交 **`.github/workflows/ci.yml`**（见上）；**未**配置 Husky；合并前仍建议本地跑上一节命令。

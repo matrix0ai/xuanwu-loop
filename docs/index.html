@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xuanwu: a loop manager for coding CLIs</title>
+<meta name="description" content="Queue tasks. Xuanwu runs your coding CLI, watches the screen, and stops to ask you when it should.">
+<style>
+  :root { color-scheme: dark; --bg: #020617; --card: #0d1117; --line: #21262d; --text: #f0f6fc; --muted: #8b949e; --blue: #3b82f6; --gold: #fbbf24; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 system-ui, sans-serif; }
+  main { max-width: 44rem; margin: 0 auto; padding: 4rem 1.25rem; }
+  h1 { font-size: 2.4rem; line-height: 1.15; margin: 0 0 1rem; }
+  h2 { font-size: 1.25rem; margin: 3rem 0 .75rem; }
+  p, li { color: var(--muted); }
+  strong { color: var(--text); }
+  pre { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1rem; overflow-x: auto; font: 14px/1.6 ui-monospace, monospace; }
+  .sent { color: var(--blue); }
+  .block { color: var(--gold); }
+  a { color: var(--blue); }
+</style>
+<main>
+  <h1>Xuanwu 玄武<br>keeps your coding CLI going.</h1>
+  <p>Queue tasks for a project. Xuanwu types them into Claude Code, Codex or Cursor's agent, watches the terminal, and decides what to do when it stops. When the next step needs you, it blocks and sends a notification.</p>
+
+<pre aria-label="Example of one loop">task     pick an RFC to continue
+claude   …fixes two issues, tests pass, suggests reconciliation
+<span class="sent">xuanwu   sends: do the reconciliation, workspace edits and tests only</span>
+claude   …done. A real npx check needs the network
+<span class="sent">xuanwu   sends: skip it, leave it for the user, fix the next gap</span>
+<span class="block">xuanwu   blocks when only a step that needs you is left</span></pre>
+
+  <h2>What it does</h2>
+  <ul>
+    <li><strong>Watches the screen.</strong> The CLI runs in tmux. A second, headless CLI reads the output and decides: wait, reply, pick an option, finish or block.</li>
+    <li><strong>Follows your approval policy.</strong> By default: read, edit inside the project, run tests. Everything else asks you.</li>
+    <li><strong>Has limits.</strong> Each task has a turn limit and an optional schedule.</li>
+    <li><strong>One window per project,</strong> with files, git diffs and the live terminal.</li>
+    <li><strong>Open to other agents</strong> through MCP and a skill. They can add tasks but cannot approve them.</li>
+  </ul>
+
+  <h2>Status</h2>
+  <p>Early. Built and tested on macOS only. There are no downloads yet; build it from source.</p>
+<pre>pnpm install
+pnpm dev</pre>
+  <p>Needs pnpm, Rust, tmux and a signed-in coding CLI.</p>
+</main>
+</html>
