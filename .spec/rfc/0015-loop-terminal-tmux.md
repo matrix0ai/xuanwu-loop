@@ -34,6 +34,8 @@ A user can also attach from any native terminal: `tmux -L xuanwu attach`.
 
 A missing `tmux` stops loop tasks with an install message.
 
+Tauri-free code lives in crates named by function in the Cargo workspace at the repo root: `crates/tmux-session` and `crates/term-screen`.
+
 ### Task 1
 
 `lib.rs`, new `tmux.rs`: create or attach, capture, send. Integration test against a private socket.

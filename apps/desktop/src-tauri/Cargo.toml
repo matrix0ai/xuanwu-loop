@@ -30,4 +30,7 @@ regex = "1"
 chrono = "0.4"
 toml = "0.8"
 axum = "0.7"
+repo-id = { path = "../../../crates/repo-id" }
+term-screen = { path = "../../../crates/term-screen" }
+tmux-session = { path = "../../../crates/tmux-session" }
 

@@ -25,6 +25,8 @@ mod host_cli_patterns;
 mod idle_observe;
 mod mcp_http;
 mod windows;
+use term_screen::Screen;
+use tmux_session as tmux;
 
 use workspace_settings::WorkspaceSettingsSnapshot;
 
@@ -45,6 +47,12 @@ pub struct PtySession {
     pub writer: Box<dyn Write + Send>,
     pub buffer: Vec<u8>, // Last 2048 bytes of output
     killer: Box<dyn portable_pty::ChildKiller + Send + Sync>,
+    /// RFC 0015: tmux session behind this PTY; `None` when tmux is missing.
+    pub tmux_session: Option<String>,
+    /// Rows and columns, applied to the headless screen by the reader thread.
+    size: (u16, u16),
+    /// Visible screen text from libghostty-vt.
+    pub screen: String,
 }
 
 /// A replaced or closed session must not leave its process running.
@@ -117,7 +125,21 @@ async fn spawn_session<R: Runtime>(
         }
     });
 
-    let mut cmd = CommandBuilder::new(cmd_str);
+    // With tmux the PTY runs an attach client, so the CLI outlives the app.
+    let tmux_session = (cwd.is_some() && tmux::find_in_path("tmux"))
+        .then(|| tmux::session_name(&cwd_str, &cmd_str));
+    let mut cmd = match &tmux_session {
+        Some(session) => {
+            if !tmux::find_in_path(&cmd_str) {
+                return Err(format!("command not found: {cmd_str}"));
+            }
+            let mut cmd = CommandBuilder::new("tmux");
+            cmd.args(tmux::attach_args(session, &cwd_str, &cmd_str));
+            cmd.env_remove("TMUX");
+            cmd
+        }
+        None => CommandBuilder::new(&cmd_str),
+    };
     cmd.env("TERM", "xterm-256color");
     
     if let Some(path) = cwd.as_ref() {
@@ -135,6 +157,9 @@ async fn spawn_session<R: Runtime>(
         writer,
         buffer: Vec::new(),
         killer: child.clone_killer(),
+        tmux_session,
+        size: (24, 80),
+        screen: String::new(),
     }));
 
     {
@@ -169,6 +194,10 @@ async fn spawn_session<R: Runtime>(
         // RFC 0005 / 0002：按**实际 spawn 命令**（`auto` 落到 codex 时含 `codex`）组合确认正则
         let p_question = host_cli_patterns::confirm_prompt_regex(&cli_for_patterns);
 
+        let mut screen = Screen::new(24, 80)
+            .map_err(|e| eprintln!("headless screen: {e}"))
+            .ok();
+
         loop {
             match reader.read(&mut local_buffer) {
                 Ok(n) if n > 0 => {
@@ -179,6 +208,17 @@ async fn spawn_session<R: Runtime>(
                     {
                         if let Some(sess_arc) = session_weak.upgrade() {
                             if let Ok(mut sess) = sess_arc.lock() {
+                                if let Some(screen) = screen.as_mut() {
+                                    let (rows, cols) = sess.size;
+                                    if let Err(e) = screen.resize(rows, cols) {
+                                        eprintln!("headless screen resize: {e}");
+                                    }
+                                    screen.write(data_bytes);
+                                    match screen.text() {
+                                        Ok(text) => sess.screen = text,
+                                        Err(e) => eprintln!("headless screen text: {e}"),
+                                    }
+                                }
                                 sess.buffer.extend_from_slice(data_bytes);
                                 const SESSION_TAIL_CAP: usize = 8192;
                                 if sess.buffer.len() > SESSION_TAIL_CAP {
@@ -341,7 +381,8 @@ async fn pt_resize(
     let sessions = state.sessions.lock().unwrap();
 
     if let Some(session) = sessions.get(window_label) {
-        let session = session.lock().unwrap();
+        let mut session = session.lock().unwrap();
+        session.size = (rows, cols);
         session
             .master
             .resize(PtySize {

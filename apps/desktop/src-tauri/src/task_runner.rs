@@ -1,7 +1,6 @@
 //! RFC 0009：空闲时从 FIFO 取出 `queued` 任务 → `P-REFINE` → 注入 PTY。
 
 use std::collections::{HashMap, HashSet};
-use std::io::Write;
 use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -19,6 +18,7 @@ pub struct TaskMutationInput {
 
 use crate::ai_driver;
 use crate::ai_driver_log;
+use tmux_session as tmux;
 use crate::workspace_settings::{self, WorkspaceSettingsSnapshot};
 use crate::windows;
 use crate::AIDriverMsg;
@@ -280,21 +280,22 @@ async fn run_once<R: Runtime>(
                 return Ok(());
             };
 
-            let mut wrote: usize = 0;
-            {
-                let mut s = sess_arc.lock().map_err(|e| e.to_string())?;
-                for line in &outcome.lines {
-                    if line.trim().is_empty() {
-                        continue;
-                    }
-                    let chunk = format!("{}\n", line);
-                    wrote = wrote.saturating_add(chunk.len());
-                    s.writer
-                        .write_all(chunk.as_bytes())
-                        .map_err(|e| e.to_string())?;
-                    s.writer.flush().map_err(|e| e.to_string())?;
-                }
-            }
+            let text = outcome
+                .lines
+                .iter()
+                .filter(|l| !l.trim().is_empty())
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join("\n");
+            let tmux_session = sess_arc.lock().map_err(|e| e.to_string())?.tmux_session.clone();
+            drop(map);
+            let Some(tmux_session) = tmux_session else {
+                cancel_task_at_index(&mut tasks, idx, cwd, app, window_label.as_str(), tmux::INSTALL_HINT)?;
+                return Ok(());
+            };
+            tmux::paste(tmux::SOCKET, &tmux_session, &text)?;
+            tmux::send_keys(tmux::SOCKET, &tmux_session, &["Enter"])?;
+            let wrote = text.len();
 
             ai_driver_log::record_and_emit(
                 app,

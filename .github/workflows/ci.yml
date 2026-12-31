@@ -26,6 +26,7 @@ jobs:
             libssl-dev \
             libwebkit2gtk-4.1-dev \
             librsvg2-dev \
+            tmux \
             patchelf
 
       - uses: pnpm/action-setup@v4
@@ -40,6 +41,11 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # ghostty-vt builds libghostty-vt from source on Linux.
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.0
+
       - name: pnpm install
         run: pnpm install --frozen-lockfile
 
@@ -52,5 +58,5 @@ jobs:
       - name: TypeScript (desktop)
         run: pnpm --filter desktop exec tsc --noEmit
 
-      - name: cargo test (src-tauri)
-        run: cd apps/desktop/src-tauri && cargo test
+      - name: cargo test (workspace)
+        run: cargo test --workspace

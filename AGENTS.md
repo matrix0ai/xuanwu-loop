@@ -26,6 +26,7 @@ Instructions for AI agents (Cursor, Copilot, Claude, etc.) working in **xuanwu-a
 ```
 xuanwu-auto/
 ├── apps/desktop/          # Tauri v2 + React + Vite (main UI)
+├── crates/                # Tauri-free Rust crates named by function: repo-id, term-screen, tmux-session (workspace root: ./Cargo.toml)
 ├── packages/              # Shared packages (when present)
 ├── docs/rfc/              # Numbered specs; **index:** `ROADMAP.md` (repo root)
 ├── pnpm-workspace.yaml
