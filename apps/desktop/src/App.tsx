@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Terminal } from "./components/Terminal";
+import { MainTabs } from "./components/MainTabs";
+import { closeTab, initialTabs, openTab } from "./lib/mainTabs";
 import { Sidebar } from "./components/Sidebar";
 import { AIDriverLog } from "./components/AIDriverLog";
 import { WorkspaceSettingsPanel } from "./components/WorkspaceSettingsPanel";
@@ -80,6 +82,7 @@ function App() {
   /** RFC 0011：侧边栏当前选中的文件（工作区相对路径）。 */
   const [activeFilePath, setActiveFilePath] = useState<string | null>(null);
   const [isInitializing, setIsInitializing] = useState(true);
+  const [tabs, setTabs] = useState(initialTabs);
   const [llmHealth, setLlmHealth] = useState<LlmHealthEntry[]>([]);
 
   useEffect(() => {
@@ -297,23 +300,27 @@ function App() {
         llmEnvOverrideActive={llmEnvOverrideActive}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenGlobalSettings={() => setGlobalSettingsOpen(true)}
-        onActiveFileChange={setActiveFilePath}
+        onActiveFileChange={(path) => {
+          setActiveFilePath(path);
+          if (path) setTabs((s) => openTab(s, { kind: "file", path }));
+        }}
+        onOpenDiff={(path) => setTabs((s) => openTab(s, { kind: "diff", path }))}
       />
 
       <main className="main-content">
         <div className="terminal-container">
-          <header className="middle-header">
-            <span>Terminal ({effectivePreferredCli})</span>
-            <div className="session-tag">xuanwu-main-001</div>
-          </header>
-
-          <section className="terminal-view">
+          <MainTabs
+            state={tabs}
+            terminalLabel={`Terminal (${effectivePreferredCli})`}
+            onSelect={(active) => setTabs((t) => ({ ...t, active }))}
+            onClose={(id) => setTabs((t) => closeTab(t, id))}
+          >
             <Terminal
               key={`${workspacePath}:${effectivePreferredCli}:${terminalEpoch}`}
               workspacePath={workspacePath}
               preferredCli={effectivePreferredCli}
             />
-          </section>
+          </MainTabs>
 
           <section className="ai-log-viewport">
             <header className="sub-header">AI Driver (Reasoning Stream)</header>

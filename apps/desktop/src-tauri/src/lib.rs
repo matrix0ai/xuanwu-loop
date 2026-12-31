@@ -26,6 +26,7 @@ mod host_cli_patterns;
 mod idle_observe;
 mod mcp_http;
 mod windows;
+mod project_files;
 use term_screen::Screen;
 use tmux_session as tmux;
 
@@ -701,6 +702,7 @@ pub fn run() {
             windows::list_repos,
             windows::open_repo,
             windows::window_repo,
+            project_files::read_project_file,
             p_input,
             pt_resize,
             save_workspace_data,

@@ -1487,3 +1487,12 @@ body, #root {
 .task-loop input { width: 56px; margin-left: 4px; background: transparent; color: inherit; border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 4px; }
 .task-blocked { margin: 4px 0; font-size: 12px; color: #eab308; white-space: pre-wrap; }
 .task-card.blocked { border-color: #eab308; }
+
+/* RFC 0016 main tabs */
+.main-tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--border-color); flex-shrink: 0; }
+.main-tab, .main-tab-close { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 8px 10px; white-space: nowrap; }
+.main-tab-group { display: flex; }
+.main-tab[aria-selected="true"] { box-shadow: inset 0 -2px 0 var(--accent-primary); }
+.main-tab-close { padding-left: 0; opacity: 0.6; }
+.main-tab-view { position: absolute; inset: 0; background: var(--bg-deep); z-index: 5; }
+button.sb-git-item { width: 100%; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }

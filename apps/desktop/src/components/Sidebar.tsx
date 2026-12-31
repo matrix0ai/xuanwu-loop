@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { toWorkspaceRelativePath } from "../lib/workspaceRelativePath";
+import { porcelainPath } from "../lib/mainTabs";
 
 interface FileInfo {
   name: string;
@@ -23,6 +24,8 @@ interface SidebarProps {
   onOpenGlobalSettings: () => void;
   /** RFC 0011：资源管理器中选中文件时回调（工作区相对 POSIX 路径） */
   onActiveFileChange?: (relativePath: string | null) => void;
+  /** RFC 0016 */
+  onOpenDiff: (relativePath: string) => void;
 }
 
 // Extension → color mapping
@@ -165,6 +168,7 @@ export function Sidebar({
   onOpenSettings,
   onOpenGlobalSettings,
   onActiveFileChange,
+  onOpenDiff,
 }: SidebarProps) {
   const [files, setFiles] = useState<FileInfo[]>([]);
   const [git, setGit] = useState<GitStatus | null>(null);
@@ -251,10 +255,15 @@ export function Sidebar({
               git.modified.slice(0, 12).map((m, i) => {
                 const letter = m[0]?.toLowerCase() ?? "?";
                 return (
-                  <div key={i} className="sb-git-item">
+                  <button
+                    type="button"
+                    key={i}
+                    className="sb-git-item"
+                    onClick={() => onOpenDiff(porcelainPath(m))}
+                  >
                     <span className={`sb-git-badge sb-git-${letter}`}>{m.substring(0, 2).trim()}</span>
                     <span className="sb-git-path">{m.substring(3)}</span>
-                  </div>
+                  </button>
                 );
               })
             ) : (
