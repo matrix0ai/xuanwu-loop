@@ -39,7 +39,12 @@ interface Task {
   notes?: string;
   /** RFC 0011 Phase B：显式引用路径（与正文 `@` 同步）。 */
   references?: string[];
-  status: "running" | "queued" | "cancelled" | "done";
+  status: "running" | "queued" | "blocked" | "cancelled" | "done";
+  maxTurns?: number;
+  /** `<n>m`, `<n>h` or `<n>d` */
+  every?: string;
+  turnsUsed?: number;
+  blockedReason?: string;
   enqueuedAt?: string;
   runStartedAt?: string;
 }
@@ -382,7 +387,7 @@ function App() {
                 rows={2}
               />
               {task.references && task.references.length > 0 ? (
-                <div className="task-refs" title="持久化至 task.toml，并入 P-REFINE">
+                <div className="task-refs" title="持久化至 task.json，并入 P-REFINE">
                   <span className="task-refs-label">references</span>
                   {task.references.map((r) => (
                     <code key={r} className="task-ref-chip">
@@ -391,31 +396,76 @@ function App() {
                   ))}
                 </div>
               ) : null}
+              <div className="task-loop">
+                <label>
+                  turns {task.turnsUsed ?? 0}/
+                  <input
+                    type="number"
+                    min={1}
+                    value={task.maxTurns ?? 10}
+                    onChange={(e) => {
+                      const maxTurns = Math.max(1, Math.floor(Number(e.target.value)) || 1);
+                      setTasks((prev) =>
+                        prev.map((t) => (t.id === task.id ? { ...t, maxTurns } : t))
+                      );
+                    }}
+                  />
+                </label>
+                <label>
+                  every
+                  <input
+                    value={task.every ?? ""}
+                    placeholder="once"
+                    title="30m, 2h, 1d; empty runs once"
+                    onChange={(e) => {
+                      const every = e.target.value.trim() || undefined;
+                      setTasks((prev) =>
+                        prev.map((t) => (t.id === task.id ? { ...t, every } : t))
+                      );
+                    }}
+                  />
+                </label>
+              </div>
+              {task.status === "blocked" ? (
+                <p className="task-blocked">{task.blockedReason}</p>
+              ) : null}
               <div className="task-card-footer">
-                {task.status === "running" && (
+                {task.status === "blocked" && (
+                  <button
+                    type="button"
+                    className="task-action-btn"
+                    onClick={() => {
+                      if (!workspacePath) return;
+                      void invoke("task_continue", {
+                        input: { cwd: workspacePath, taskId: task.id },
+                      }).catch((e) => window.alert(String(e)));
+                    }}
+                  >
+                    Continue
+                  </button>
+                )}
+                {(task.status === "running" || task.status === "blocked") && (
                   <button
                     type="button"
                     className="task-action-btn"
                     onClick={() => {
                       if (!workspacePath) return;
                       void invoke("task_mark_done", {
-                        cwd: workspacePath,
-                        taskId: task.id,
+                        input: { cwd: workspacePath, taskId: task.id },
                       }).catch((e) => console.error("task_mark_done 失败:", e));
                     }}
                   >
                     Done
                   </button>
                 )}
-                {(task.status === "queued" || task.status === "running") && (
+                {(task.status === "queued" || task.status === "running" || task.status === "blocked") && (
                   <button
                     type="button"
                     className="task-action-btn"
                     onClick={() => {
                       if (!workspacePath) return;
                       void invoke("task_mark_cancelled", {
-                        cwd: workspacePath,
-                        taskId: task.id,
+                        input: { cwd: workspacePath, taskId: task.id },
                       }).catch((e) =>
                         console.error("task_mark_cancelled 失败:", e)
                       );

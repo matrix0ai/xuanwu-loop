@@ -78,12 +78,6 @@ export function Terminal({ workspacePath, preferredCli }: TerminalProps) {
           console.warn(`Failed to spawn ${String(cmd)}, trying next:`, err);
         }
       )
-        .then(() => {
-          // PTY 注册后再跑任务队列，避免入队早于 spawn 导致一直 queued（RFC 0009 / 0011）。
-          void invoke("try_run_task_queue", { cwd: workspacePath }).catch((e) => {
-            console.error("try_run_task_queue after PTY spawn:", e);
-          });
-        })
         .catch((e) => {
           xterm.writeln(`\x1b[1;31m[Baize] Critical spawn failure:\x1b[0m ${String(e)}`);
           console.error(e);

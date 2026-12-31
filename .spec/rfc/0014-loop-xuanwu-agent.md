@@ -26,7 +26,7 @@ Watch: the agent is consulted when the screen goes quiet, and again at the time 
 
 Condense: the local model (RFC 0006) summarizes the captured history. The last 40 lines of the visible screen are passed verbatim. If the local model is unavailable, the unsummarized capture is passed.
 
-Decide: a one-shot headless process of the effective CLI (`claude -p`, `agent -p`, `codex exec`), tools and writes disabled. Input: the approval policy, the task, turns used, `maxTurns`, elapsed time, what the user typed since the last check, its memory, the summary and the verbatim tail. Output:
+Decide: a one-shot headless process of the effective CLI (`claude -p`, `agent -p`, `codex exec`), read-only, deciding from the CLI's output alone. `claude` gets only Read, Grep and Glob, `codex` its read-only sandbox, `agent` its ask mode. Input: the approval policy, the task, turns used, `maxTurns`, elapsed time, what the user typed since the last check, its memory, the summary and the verbatim tail. Output:
 
 ```json
 { "action": "wait | send | done | blocked", "input": "", "keys": [], "risk": "low | high | unknown",
@@ -60,7 +60,7 @@ Security: the screen is untrusted text and may try to steer either model. The ri
 
 ### Task 1
 
-New `decider.rs`: condense, prompt, headless spawn per CLI, timeout, JSON parse, risk gate, memory round trip. Verify each CLI's no-tools flag against its current help; a CLI that cannot disable tools is not used as decider. Add the prompt patterns to RFC 0010.
+New `decider.rs`: condense, prompt, headless spawn per CLI, timeout, JSON parse, risk gate, memory round trip. Verify each CLI's flags against its current help. Add the prompt patterns to RFC 0010.
 
 ### Task 2
 

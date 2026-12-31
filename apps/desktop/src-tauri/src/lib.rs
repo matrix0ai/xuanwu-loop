@@ -20,6 +20,7 @@ mod global_settings;
 mod ai_driver;
 mod workspace_settings;
 mod task_runner;
+mod watch;
 mod ai_driver_log;
 mod host_cli_patterns;
 mod idle_observe;
@@ -53,6 +54,12 @@ pub struct PtySession {
     size: (u16, u16),
     /// Visible screen text from libghostty-vt.
     pub screen: String,
+    cwd: Option<String>,
+    /// The CLI this session runs; also the decider.
+    program: String,
+    loop_running: bool,
+    /// What the user typed since the agent last looked.
+    user_input: String,
 }
 
 /// A replaced or closed session must not leave its process running.
@@ -160,6 +167,10 @@ async fn spawn_session<R: Runtime>(
         tmux_session,
         size: (24, 80),
         screen: String::new(),
+        cwd: cwd.clone(),
+        program: cmd_str.clone(),
+        loop_running: false,
+        user_input: String::new(),
     }));
 
     {
@@ -242,7 +253,11 @@ async fn spawn_session<R: Runtime>(
                     );
 
                     // 3. AI Driver：确认类提示 → oMLX（OpenAI 兼容）/ Ollama 推理，可选自动 y
-                    if p_question.is_match(&data_str) {
+                    let loop_running = session_weak
+                        .upgrade()
+                        .and_then(|s| s.lock().ok().map(|s| s.loop_running))
+                        .unwrap_or(false);
+                    if !loop_running && p_question.is_match(&data_str) {
                         {
                             let mut map = AI_DRIVER_LAST_FIRE.lock().unwrap();
                             let now = Instant::now();
@@ -339,13 +354,6 @@ async fn spawn_session<R: Runtime>(
         }
     });
 
-    if let Some(ref path) = cwd {
-        let app = window.app_handle().clone();
-        let sm = state.inner().clone();
-        let cwd_owned = path.clone();
-        task_runner::spawn_dispatch_if_idle(app, sm, cwd_owned);
-    }
-
     Ok(())
 }
 
@@ -360,6 +368,10 @@ async fn p_input(
 
     if let Some(session) = sessions.get(window_label) {
         let mut session = session.lock().unwrap();
+        // Escape sequences are mostly terminal replies, not typing.
+        if !data.starts_with('\x1b') && session.user_input.len() < 500 {
+            session.user_input.push_str(&data);
+        }
         session
             .writer
             .write_all(data.as_bytes())
@@ -397,41 +409,21 @@ async fn pt_resize(
     Ok(())
 }
 
-/// 持久化 `task.toml`（RFC 0004）。前端传 `{ tasksJson }`，Tauri 映射为参数 `tasks_json`。
+/// Save the UI's task list to `.xuanwu/task.json` (RFC 0013).
 #[tauri::command]
-async fn save_workspace_data(
-    app: AppHandle,
-    state: tauri::State<'_, SessionManager>,
-    cwd: String,
-    tasks_json: String,
-) -> Result<(), String> {
-    let x_dir = Path::new(&cwd).join(".xuanwu");
-    let _ = std::fs::create_dir_all(&x_dir).map_err(|e| e.to_string())?;
-    let t_file = x_dir.join("task.toml");
-
-    let tasks: Vec<task_runner::TaskRecord> =
+async fn save_workspace_data(cwd: String, tasks_json: String) -> Result<(), String> {
+    let tasks: Vec<task_file::TaskRecord> =
         serde_json::from_str(&tasks_json).map_err(|e| e.to_string())?;
-    let file = task_runner::TaskTomlFile { tasks };
-    let toml_content = toml::to_string_pretty(&file).map_err(|e| e.to_string())?;
-
-    std::fs::write(t_file, toml_content).map_err(|e| e.to_string())?;
-    let sm = state.inner().clone();
-    task_runner::spawn_dispatch_if_idle(app, sm, cwd);
-    Ok(())
+    task_file::update(&cwd, |disk| {
+        *disk = task_file::merge_ui(disk, tasks);
+        Ok(())
+    })
+    .map(drop)
 }
 
 #[tauri::command]
 async fn get_workspace_data(cwd: String) -> Result<String, String> {
-    let t_file = Path::new(&cwd).join(".xuanwu").join("task.toml");
-    if !t_file.exists() {
-        return Ok("[]".to_string());
-    }
-    let raw = std::fs::read_to_string(&t_file).map_err(|e| e.to_string())?;
-    if raw.trim().is_empty() {
-        return Ok("[]".to_string());
-    }
-    let file: task_runner::TaskTomlFile = toml::from_str(&raw).map_err(|e| e.to_string())?;
-    serde_json::to_string(&file.tasks).map_err(|e| e.to_string())
+    serde_json::to_string(&task_file::load(&cwd)?).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -656,6 +648,7 @@ pub fn run() {
         .manage(SessionManager::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .menu(|app| {
             let menu = tauri::menu::Menu::default(app)?;
             menu.append(&tauri::menu::Submenu::with_items(
@@ -695,6 +688,7 @@ pub fn run() {
             {
                 let sm = app.state::<SessionManager>();
                 mcp_http::spawn_if_enabled(sm.inner().clone());
+                watch::spawn(app.handle().clone(), sm.inner().clone());
                 idle_observe::spawn_idle_heartbeat_if_enabled(
                     app.handle().clone(),
                     sm.inner().clone(),
@@ -710,7 +704,7 @@ pub fn run() {
             p_input,
             pt_resize,
             save_workspace_data,
-            task_runner::try_run_task_queue,
+            task_runner::task_continue,
             task_runner::task_mark_done,
             task_runner::task_mark_cancelled,
             get_workspace_data,

@@ -1481,3 +1481,9 @@ body, #root {
 .repo-mark.running { color: #22c55e; }
 .repo-mark.blocked { color: #eab308; }
 .repo-mark.closed { opacity: 0.4; }
+
+/* RFC 0013 loop controls */
+.task-loop { display: flex; gap: 12px; font-size: 12px; opacity: 0.85; }
+.task-loop input { width: 56px; margin-left: 4px; background: transparent; color: inherit; border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 4px; }
+.task-blocked { margin: 4px 0; font-size: 12px; color: #eab308; white-space: pre-wrap; }
+.task-card.blocked { border-color: #eab308; }

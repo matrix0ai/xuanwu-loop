@@ -81,6 +81,11 @@ pub fn paste(socket: &str, session: &str, text: &str) -> Result<(), String> {
         .map(drop)
 }
 
+/// Short text typed as key presses, so menus see it as input, not as a paste.
+pub fn type_text(socket: &str, session: &str, text: &str) -> Result<(), String> {
+    run(socket, &["send-keys", "-t", &target(session), "-l", "--", text], None).map(drop)
+}
+
 /// Named keys such as `Enter`, `Up`, `Space`, `Escape`, `Tab`.
 pub fn send_keys(socket: &str, session: &str, keys: &[&str]) -> Result<(), String> {
     let target = target(session);

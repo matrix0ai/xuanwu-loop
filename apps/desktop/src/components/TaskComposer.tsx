@@ -208,16 +208,6 @@ export function TaskComposer({
         <button type="button" onClick={onEnqueue}>
           Add Task
         </button>
-        <button
-          type="button"
-          className="secondary"
-          title="通常保存后会自动跑队列；仅在未触发时手动重试"
-          onClick={() => {
-            void invoke("try_run_task_queue", { cwd: workspacePath });
-          }}
-        >
-          Retry queue
-        </button>
       </div>
     </div>
   );

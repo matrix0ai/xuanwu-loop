@@ -1,6 +1,5 @@
 //! RFC 0017: one project window per repo folder, plus the standalone repo list window.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -8,7 +7,6 @@ use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindo
 
 use crate::global_settings;
 use repo_id::{canonical, path_hash};
-use crate::task_runner;
 
 /// The repo list window.
 pub const LIST_LABEL: &str = "main";
@@ -17,12 +15,6 @@ const PROJECT_PREFIX: &str = "proj-";
 /// Window label of the project rooted at `path`.
 pub fn label_for(path: &str) -> String {
     format!("{PROJECT_PREFIX}{:016x}", path_hash(&canonical(path)))
-}
-
-/// The session of this project only. Never another project's (RFC 0017).
-pub fn session_label_for<V>(sessions: &HashMap<String, V>, cwd: &str) -> Option<String> {
-    let label = label_for(cwd);
-    sessions.contains_key(&label).then_some(label)
 }
 
 fn registry_path() -> Result<PathBuf, String> {
@@ -92,7 +84,7 @@ pub fn list_repos<R: Runtime>(app: AppHandle<R>) -> Result<Vec<RepoRow>, String>
         .into_iter()
         .map(|path| {
             let open = app.get_webview_window(&label_for(&path)).is_some();
-            let tasks = task_runner::load_tasks(&path).unwrap_or_default();
+            let tasks = task_file::load(&path).unwrap_or_default();
             let statuses: Vec<&str> = tasks.iter().map(|t| t.status.as_str()).collect();
             RepoRow {
                 name: folder_name(&path),
@@ -150,10 +142,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_task_never_gets_another_projects_session() {
-        let sessions = HashMap::from([(label_for("/repo/a"), ())]);
-        assert_eq!(session_label_for(&sessions, "/repo/a"), Some(label_for("/repo/a")));
-        assert_eq!(session_label_for(&sessions, "/repo/b"), None);
+    fn every_project_has_its_own_window_label() {
+        assert_ne!(label_for("/repo/a"), label_for("/repo/b"));
     }
 
     #[test]
