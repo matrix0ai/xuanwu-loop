@@ -132,3 +132,9 @@ xuanwu uses a fixed **Observe → Orient → Decide → Act** loop at the system
 - **0.2** — `P-MONITOR` v1 schema + `parse_monitor_json`；与空闲心跳可选联用（`idle_observe`）。
 - **0.3** — `P-MONITOR` 上下文增加同会话 `ai_driver_msg` digest（`recent_digest_for_session`）。
 - **0.4** — `P-REFINE` 用户消息支持任务 `references[]`（RFC 0011/0009）；更新 code anchor 与测试表。
+
+---
+
+## Loop patterns (RFC 0014)
+
+`P-CONDENSE` and `P-DECIDE` are implemented. `P-CONDENSE` (`condense` in `watch.rs`) asks the local model for at most 15 lines from a long history, as free text. `P-DECIDE` (`prompt` and `parse` in `crates/loop-decider`) asks a headless coding CLI for one JSON decision; the schema is in RFC 0014.

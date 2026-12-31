@@ -27,6 +27,7 @@ mod idle_observe;
 mod mcp_http;
 mod windows;
 mod project_files;
+mod agent_api;
 use term_screen::Screen;
 use tmux_session as tmux;
 
@@ -688,7 +689,22 @@ pub fn run() {
             #[cfg(not(mobile))]
             {
                 let sm = app.state::<SessionManager>();
-                mcp_http::spawn_if_enabled(sm.inner().clone());
+                let handle = app.handle().clone();
+                mcp_http::spawn(
+                    sm.inner().clone(),
+                    Arc::new(move |repo, tasks, open| {
+                        task_runner::emit_tasks_updated(&handle, repo, tasks);
+                        if !open {
+                            return;
+                        }
+                        let (handle, repo) = (handle.clone(), repo.to_string());
+                        tauri::async_runtime::spawn(async move {
+                            if let Err(e) = windows::open_repo(handle, repo).await {
+                                eprintln!("open project for an agent task: {e}");
+                            }
+                        });
+                    }),
+                );
                 watch::spawn(app.handle().clone(), sm.inner().clone());
                 idle_observe::spawn_idle_heartbeat_if_enabled(
                     app.handle().clone(),

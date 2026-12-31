@@ -134,6 +134,10 @@ async fn http_meta(State(state): State<McpHttpState>) -> Json<McpHttpMeta> {
             "/v1/sessions",
             "/v1/ai_driver_log",
             "/v1/buffer",
+            "/v1/projects",
+            "/v1/tasks",
+            "/v1/tasks/cancel",
+            "/v1/task_log",
         ],
         auth_configured: state.token.is_some(),
     })
@@ -173,44 +177,79 @@ async fn http_buffer(
     }
 }
 
-/// 若设置了 `XUANWU_MCP_HTTP_PORT` 且非 0，则在后台绑定 `127.0.0.1`。
-pub fn spawn_if_enabled(sessions: SessionManager) {
-    let port: u16 = match std::env::var(ENV_MCP_HTTP_PORT) {
-        Ok(s) => match s.parse() {
-            Ok(0) => return,
-            Ok(p) => p,
-            Err(_) => return,
-        },
-        Err(_) => return,
-    };
+#[derive(serde::Serialize)]
+struct BridgeFile<'a> {
+    port: u16,
+    token: &'a str,
+}
+
+/// Where the MCP server finds the port and token; readable by this user only.
+fn write_bridge_file(port: u16, token: &str) -> Result<(), String> {
+    use std::io::Write;
+    let path = crate::global_settings::settings_path()?.with_file_name("bridge.json");
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let _ = std::fs::remove_file(&path);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let json = serde_json::to_vec(&BridgeFile { port, token }).map_err(|e| e.to_string())?;
+    options
+        .open(path)
+        .and_then(|mut f| f.write_all(&json))
+        .map_err(|e| e.to_string())
+}
+
+/// Always on, bound to `127.0.0.1`. The env variables fix the port or token.
+pub fn spawn(sessions: SessionManager, on_change: crate::agent_api::OnChange) {
+    let port: u16 = std::env::var(ENV_MCP_HTTP_PORT)
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
     let token = std::env::var(ENV_MCP_HTTP_TOKEN)
         .ok()
         .map(|t| t.trim().to_string())
-        .filter(|t| !t.is_empty());
-    let state = McpHttpState { sessions, token };
+        .filter(|t| !t.is_empty())
+        .map_or_else(crate::agent_api::random_token, Ok);
+    let token = match token {
+        Ok(t) => t,
+        Err(e) => return eprintln!("[xuanwu MCP HTTP] no token: {e}"),
+    };
+    let state = McpHttpState {
+        sessions,
+        token: Some(token.clone()),
+    };
 
-    tokio::spawn(async move {
+    tauri::async_runtime::spawn(async move {
+        let api = crate::agent_api::AgentApi {
+            token: token.clone(),
+            on_change,
+        };
         let app = Router::new()
             .route("/health", get(http_health))
             .route("/v1/meta", get(http_meta))
             .route("/v1/sessions", get(http_list))
             .route("/v1/ai_driver_log", get(http_ai_driver_log))
             .route("/v1/buffer", get(http_buffer))
-            .with_state(state);
+            .with_state(state)
+            .merge(crate::agent_api::routes(api));
 
         let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
-        let listener = match tokio::net::TcpListener::bind(addr).await {
-            Ok(l) => l,
-            Err(e) => {
-                eprintln!("[xuanwu MCP HTTP] 绑定 {addr} 失败: {e}");
-                return;
-            }
+        let bound = async {
+            let listener = tokio::net::TcpListener::bind(addr).await.map_err(|e| e.to_string())?;
+            let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+            write_bridge_file(port, &token)?;
+            Ok::<_, String>(listener)
         };
-        eprintln!(
-            "[xuanwu MCP HTTP] 已监听 http://127.0.0.1:{port}（/health, /v1/meta, /v1/sessions, …）"
-        );
-        if let Err(e) = axum::serve(listener, app).await {
-            eprintln!("[xuanwu MCP HTTP] 服务结束: {e}");
+        match bound.await {
+            Ok(listener) => {
+                if let Err(e) = axum::serve(listener, app).await {
+                    eprintln!("[xuanwu MCP HTTP] stopped: {e}");
+                }
+            }
+            Err(e) => eprintln!("[xuanwu MCP HTTP] not started: {e}"),
         }
     });
 }

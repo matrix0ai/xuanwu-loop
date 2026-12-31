@@ -53,8 +53,8 @@ pnpm --filter desktop exec tsc --noEmit
 Rust checks:
 
 ```bash
-cd apps/desktop/src-tauri && cargo check
-cd apps/desktop/src-tauri && cargo test
+cargo check --workspace
+cargo test --workspace
 ```
 
 ---
@@ -84,7 +84,8 @@ cd apps/desktop/src-tauri && cargo test
 - RFC index: **`ROADMAP.md`** — **Function → RFC** table + RFC list by ID (formerly `docs/rfc/README.md`).
 - **Policy:** `docs/rfc/0007-rfc-authoring-policy.md` — one RFC per coherent topic; **new behavior or public contract → new numbered RFC or revise the owning RFC**; avoid dumping unrelated sections into a single “mega” RFC.
 - Cross-reference relevant RFCs when changing persistence, AI Driver, task queue, LLM backends, or **prompt patterns** (e.g. 0004–0010; **0010** owns named pattern I/O for each LLM call).
-- **MCP debug (RFC 0003):** optional HTTP bridge on **`127.0.0.1` only** — set **`XUANWU_MCP_HTTP_PORT`** (e.g. `9847`) when starting the desktop app. Routes: **`/health`**, **`/v1/meta`** (JSON version + routes + `authConfigured`), **`/v1/sessions`**, **`/v1/ai_driver_log`**, **`/v1/buffer`**. Optional **`XUANWU_MCP_HTTP_TOKEN`** → `Authorization: Bearer` on data routes (not on `/health` / `/v1/meta`). **`@xuanwu/mcp`** tool **`get_http_bridge_meta`** calls `/v1/meta`. Tauri **`mcp_list_pty_sessions`**, **`mcp_inspect_pty_buffer`**, **`get_ai_driver_state`** mirror the same data for in-process callers.
+- **Agent bridge (RFC 0003 / 0018):** HTTP on **`127.0.0.1`**, started with the app. Port and token are written to **`~/.xuanwu/bridge.json`** (0600); **`XUANWU_MCP_HTTP_PORT`** / **`XUANWU_MCP_HTTP_TOKEN`** fix them. Every data route needs the token. **`@xuanwu/mcp`** (`packages/mcp`) exposes the task and debug tools; usage is in **`skills/xuanwu/SKILL.md`**. No route may approve or unblock a task.
+- **Loop (RFC 0013 / 0014):** `watch.rs` watches each project's screen; `crates/loop-decider` asks a headless CLI; `crates/task-file` owns `.xuanwu/task.json`. End-to-end check (calls `claude`): `cargo test -p xuanwu -- --ignored`.
 - **AI Driver idle heartbeat (RFC 0005):** optional — set **`XUANWU_AI_DRIVER_IDLE_HEARTBEAT_SECS`** (e.g. `120`) to emit **`OBSERVE_HEARTBEAT`** on `ai_driver_msg` only (no PTY injection). Add **`XUANWU_AI_DRIVER_MONITOR_ON_HEARTBEAT=1`** (or `true`) **together with** the heartbeat interval to run **RFC 0010 `P-MONITOR`** on PTY tail each tick (`P_MONITOR_OK` / `MONITOR_SKIP_EMPTY`; still no PTY injection). **`P-MONITOR`** also receives a **per-session digest** of recent `ai_driver_msg` rows from **`ai_driver_log::recent_digest_for_session`** (see **`MONITOR_DIGEST_MAX_LINES`**). Confirm-regex host extras live in **`host_cli_patterns.rs`** (Claude / `agent`+Cursor / Codex branches). **Auto-approve PTY bytes:** default **`y\n`**; when the **spawned** CLI tag contains **`codex`**, **`a\n`** (Codex approval UI).
 
 ---

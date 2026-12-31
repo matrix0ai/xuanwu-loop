@@ -37,6 +37,7 @@ tmux-session = { path = "../../../crates/tmux-session" }
 task-file = { path = "../../../crates/task-file" }
 loop-decider = { path = "../../../crates/loop-decider" }
 tauri-plugin-notification = "2"
+getrandom = "0.2"
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }

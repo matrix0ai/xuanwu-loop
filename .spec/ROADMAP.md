@@ -2,7 +2,7 @@
 
 Xuanwu is a **loop manager**: it runs one loop per task in a coding CLI, and the **Xuanwu agent** (its decision agent, on a CLI runtime) decides how to continue.
 
-**Target design (Draft, not implemented):** [0012](rfc/0012-loop-manager.md) loop manager, [0016](rfc/0016-workspace-window-layout.md) window layout, [0017](rfc/0017-multi-window-repo-list.md) repo list and project windows, [0018](rfc/0018-agent-access-mcp-skill.md) agent access through MCP and a skill. The sections below describe what ships today.
+**Loop design (Approved, implemented on `feat/loop-manager`, acceptance checks open):** [0012](rfc/0012-loop-manager.md) loop manager, [0016](rfc/0016-workspace-window-layout.md) window layout, [0017](rfc/0017-multi-window-repo-list.md) repo list and project windows, [0018](rfc/0018-agent-access-mcp-skill.md) agent access through MCP and a skill. The sections below describe what ships today.
 
 **RFC catalog:** the **function → spec** tables below are the single source of truth for **what is specified vs shipped** (see Notes column and each RFC’s status section).
 

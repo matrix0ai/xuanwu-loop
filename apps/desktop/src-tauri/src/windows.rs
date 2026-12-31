@@ -100,6 +100,16 @@ pub fn list_repos<R: Runtime>(app: AppHandle<R>) -> Result<Vec<RepoRow>, String>
         .collect())
 }
 
+pub fn repos() -> Result<Vec<String>, String> {
+    read_registry(&registry_path()?)
+}
+
+/// The registered root that `path` names, if the user has opened it before.
+pub fn registered(path: &str) -> Option<String> {
+    let root = canonical(path);
+    repos().ok()?.into_iter().find(|r| *r == root)
+}
+
 /// Focus the project's window, or open one. `async` so window creation cannot deadlock on Windows.
 #[tauri::command]
 pub async fn open_repo<R: Runtime>(app: AppHandle<R>, path: String) -> Result<(), String> {

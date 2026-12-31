@@ -47,6 +47,9 @@ interface Task {
   every?: string;
   turnsUsed?: number;
   blockedReason?: string;
+  source?: string;
+  /** A schedule an agent asked for over MCP (RFC 0018). */
+  everyPending?: string;
   enqueuedAt?: string;
   runStartedAt?: string;
 }
@@ -403,7 +406,33 @@ function App() {
                   ))}
                 </div>
               ) : null}
+              {task.everyPending ? (
+                <p className="task-blocked">
+                  An agent asks to repeat this every {task.everyPending}.{" "}
+                  <button
+                    type="button"
+                    className="task-action-btn"
+                    onClick={() =>
+                      setTasks((prev) =>
+                        prev.map((t) =>
+                          t.id === task.id
+                            ? {
+                                ...t,
+                                every: t.everyPending,
+                                everyPending: undefined,
+                                status: t.status === "done" ? "queued" : t.status,
+                              }
+                            : t
+                        )
+                      )
+                    }
+                  >
+                    Confirm
+                  </button>
+                </p>
+              ) : null}
               <div className="task-loop">
+                {task.source === "mcp" ? <span title="Added by an agent over MCP">MCP</span> : null}
                 <label>
                   turns {task.turnsUsed ?? 0}/
                   <input
