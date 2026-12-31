@@ -103,6 +103,10 @@ importers:
         specifier: ^3.2.4
         version: 3.2.4(@types/node@20.19.37)
 
+  packages/config-eslint: {}
+
+  packages/config-typescript: {}
+
   packages/mcp:
     dependencies:
       '@modelcontextprotocol/sdk':

@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Terminal } from "./components/Terminal";
 import { Sidebar } from "./components/Sidebar";
 import { AIDriverLog } from "./components/AIDriverLog";
@@ -15,7 +14,6 @@ import {
   formatLlmStatusLine,
   type LlmHealthEntry,
 } from "./lib/aiDriverHealth";
-import type { GlobalSettings } from "./lib/globalSettings";
 import {
   extractAtReferences,
   referencesFromTaskParts,
@@ -80,22 +78,22 @@ function App() {
   const [llmHealth, setLlmHealth] = useState<LlmHealthEntry[]>([]);
 
   useEffect(() => {
-    const initGlobal = async () => {
+    const init = async () => {
       try {
-        const global = await invoke<GlobalSettings>("get_global_settings");
-        if (global.lastWorkspace) {
-          const snap = await refreshWorkspaceSettings(global.lastWorkspace);
-          if (snap.settingsExists) {
-            await openWorkspacePath(global.lastWorkspace);
-          }
+        const path = await invoke<string>("window_repo");
+        const snap = await refreshWorkspaceSettings(path);
+        if (snap.settingsExists) {
+          await openWorkspacePath(path);
+        } else {
+          setPendingWorkspacePath(path);
         }
       } catch (e) {
-        console.error("Failed to load global settings", e);
+        console.error("Failed to open project window", e);
       } finally {
         setIsInitializing(false);
       }
     };
-    initGlobal();
+    void init();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot bootstrap on mount
   }, []);
 
@@ -146,11 +144,6 @@ function App() {
     setWorkspacePath(path);
     setActiveFilePath(null);
     setTerminalEpoch(0);
-    try {
-      await invoke("save_global_settings", { lastWorkspace: path } satisfies GlobalSettings);
-    } catch (e) {
-      console.error("Failed to save global settings", e);
-    }
   };
 
   // Persistent Cache Sync (RFC 0004) + 保存后 Rust 侧可触发 0009 runner
@@ -172,7 +165,7 @@ function App() {
   /** 后端 task runner 更新 `task.toml` 后同步 UI（避免与本地状态不一致）。 */
   useEffect(() => {
     if (!workspacePath) return;
-    const unlistenPromise = listen<{ cwd: string; tasksJson: string }>(
+    const unlistenPromise = getCurrentWebviewWindow().listen<{ cwd: string; tasksJson: string }>(
       "workspace_tasks_updated",
       (event) => {
         if (event.payload.cwd !== workspacePath) return;
@@ -217,29 +210,6 @@ function App() {
     };
   }, [workspacePath]);
 
-  const handleOpenFolder = async () => {
-    try {
-      const selected = await open({
-        directory: true,
-        multiple: false,
-        title: "Open Workspace Folder",
-      });
-      if (selected) {
-        const path = selected as string;
-        // Check if settings already exist
-        const snap = await refreshWorkspaceSettings(path);
-        if (snap.settingsExists) {
-          await openWorkspacePath(path);
-        } else {
-          setPendingWorkspacePath(path);
-          setOnboardingError(null);
-        }
-      }
-    } catch (e) {
-      console.error("Failed to open dialog:", e);
-    }
-  };
-
   const handleOnboardingConfirm = async (cli: PreferredCliValue, llm: LlmProviderValue) => {
     if (!pendingWorkspacePath) return;
     setOnboardingError(null);
@@ -278,7 +248,7 @@ function App() {
       <WorkspaceOnboardingSelection 
         path={pendingWorkspacePath} 
         onConfirm={handleOnboardingConfirm}
-        onCancel={() => setPendingWorkspacePath(null)}
+        onCancel={() => void getCurrentWebviewWindow().close()}
         error={onboardingError}
       />
     );
@@ -289,34 +259,7 @@ function App() {
   }
 
   if (!workspacePath) {
-    return (
-      <>
-        {globalSettingsOpen ? (
-          <GlobalSettingsPanel onClose={() => setGlobalSettingsOpen(false)} />
-        ) : null}
-        <div className="onboarding-center">
-          <div className="onboarding-bg-glow"></div>
-          <div className="onboarding-card">
-            <h1>Baize</h1>
-            <p>
-              Welcome to the AI-driven Terminal workspace. 
-              To begin, select a project folder. Settings will automatically sync to global <code>~/.xuanwu/settings.toml</code>.
-            </p>
-            <button className="open-btn" onClick={handleOpenFolder}>
-              <span>Initialize Workspace</span>
-              <div className="btn-glow"></div>
-            </button>
-            <button
-              type="button"
-              className="onboarding-global-link"
-              onClick={() => setGlobalSettingsOpen(true)}
-            >
-              全局设置（oMLX / Ollama）
-            </button>
-          </div>
-        </div>
-      </>
-    );
+    return <div className="onboarding-center"><p>No project folder for this window.</p></div>;
   }
 
   return (

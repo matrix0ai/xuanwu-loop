@@ -1,9 +1,14 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import App from "./App";
+import { RepoList } from "./components/RepoList";
+import "./App.css";
+
+const isRepoList = getCurrentWebviewWindow().label === "main";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <App />
+    {isRepoList ? <RepoList /> : <App />}
   </React.StrictMode>,
 );

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { invoke } from "@tauri-apps/api/core";
 
 interface LogMessage {
@@ -24,7 +24,7 @@ export function AIDriverLog() {
         void 0;
       });
 
-    const unlisten = listen<LogMessage>("ai_driver_msg", (event) => {
+    const unlisten = getCurrentWebviewWindow().listen<LogMessage>("ai_driver_msg", (event) => {
       setLogs((prev) => [...prev, event.payload]);
     });
 

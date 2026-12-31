@@ -55,7 +55,7 @@ pub fn record_and_emit<R: Runtime>(app: &AppHandle<R>, msg: AIDriverMsg) {
             q.pop_front();
         }
     }
-    let _ = app.emit("ai_driver_msg", msg);
+    let _ = app.emit_to(msg.session_id.clone().as_str(), "ai_driver_msg", msg);
 }
 
 /// 仅追加缓冲（例如调用方只能用 `Window::emit` 时先 `record` 再自行 emit）。

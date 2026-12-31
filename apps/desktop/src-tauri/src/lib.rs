@@ -24,6 +24,7 @@ mod ai_driver_log;
 mod host_cli_patterns;
 mod idle_observe;
 mod mcp_http;
+mod windows;
 
 use workspace_settings::WorkspaceSettingsSnapshot;
 
@@ -43,6 +44,14 @@ pub struct PtySession {
     pub master: Box<dyn portable_pty::MasterPty + Send>,
     pub writer: Box<dyn Write + Send>,
     pub buffer: Vec<u8>, // Last 2048 bytes of output
+    killer: Box<dyn portable_pty::ChildKiller + Send + Sync>,
+}
+
+/// A replaced or closed session must not leave its process running.
+impl Drop for PtySession {
+    fn drop(&mut self) {
+        let _ = self.killer.kill();
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -115,7 +124,7 @@ async fn spawn_session<R: Runtime>(
         cmd.cwd(path);
     }
 
-    let _child = pty_pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
+    let child = pty_pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
 
     let master = pty_pair.master;
     let writer = master.take_writer().map_err(|e| e.to_string())?;
@@ -125,6 +134,7 @@ async fn spawn_session<R: Runtime>(
         master,
         writer,
         buffer: Vec::new(),
+        killer: child.clone_killer(),
     }));
 
     {
@@ -182,7 +192,8 @@ async fn spawn_session<R: Runtime>(
                     }
 
                     // 2. Emit terminal output to frontend
-                    let _ = window_clone.emit(
+                    let _ = window_clone.emit_to(
+                        session_id.as_str(),
                         "pt_output",
                         PtyOutput {
                             session_id: session_id.clone(),
@@ -591,8 +602,11 @@ fn mcp_inspect_pty_buffer(
 
 /// RFC 0003：返回内存中最近若干条 AI Driver 日志（与前端事件同源）。
 #[tauri::command]
-fn get_ai_driver_state() -> Vec<AIDriverMsg> {
+fn get_ai_driver_state(window: Window) -> Vec<AIDriverMsg> {
     ai_driver_log::snapshot()
+        .into_iter()
+        .filter(|m| m.session_id == window.label())
+        .collect()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -601,6 +615,40 @@ pub fn run() {
         .manage(SessionManager::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .menu(|app| {
+            let menu = tauri::menu::Menu::default(app)?;
+            menu.append(&tauri::menu::Submenu::with_items(
+                app,
+                "Projects",
+                true,
+                &[&tauri::menu::MenuItem::with_id(
+                    app,
+                    "show_repos",
+                    "Show Projects",
+                    true,
+                    Some("CmdOrCtrl+Shift+P"),
+                )?],
+            )?)?;
+            Ok(menu)
+        })
+        .on_menu_event(|app, event| {
+            if event.id() == "show_repos" {
+                if let Err(e) = windows::show_repo_list(app) {
+                    eprintln!("show repo list: {e}");
+                }
+            }
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                let sessions = window.state::<SessionManager>();
+                let removed = sessions
+                    .sessions
+                    .lock()
+                    .ok()
+                    .and_then(|mut map| map.remove(window.label()));
+                drop(removed);
+            }
+        })
         .setup(|app| {
             #[cfg(not(mobile))]
             {
@@ -615,6 +663,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             spawn_session,
+            windows::list_repos,
+            windows::open_repo,
+            windows::window_repo,
             p_input,
             pt_resize,
             save_workspace_data,

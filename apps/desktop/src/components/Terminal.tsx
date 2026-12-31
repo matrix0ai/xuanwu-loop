@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Terminal as XTerm } from "xterm";
 import { FitAddon } from "xterm-addon-fit";
-import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { invoke } from "@tauri-apps/api/core";
 import { spawnAiCliSessionWithFallback } from "../lib/aiCliSpawnOrder";
 import "xterm/css/xterm.css";
@@ -95,7 +95,7 @@ export function Terminal({ workspacePath, preferredCli }: TerminalProps) {
     }
 
     // 2. Listen for output
-    const unlisten = listen<{ sessionId: string; data: string }>("pt_output", (event) => {
+    const unlisten = getCurrentWebviewWindow().listen<{ sessionId: string; data: string }>("pt_output", (event) => {
       xterm.write(event.payload.data);
     });
 

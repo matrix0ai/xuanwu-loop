@@ -1466,3 +1466,18 @@ body, #root {
   overflow: hidden;
   margin-bottom: 16px;
 }
+
+/* RFC 0017 repo list window */
+.repo-list { padding: 16px; height: 100vh; overflow: auto; box-sizing: border-box; }
+.repo-list header { display: flex; justify-content: space-between; align-items: center; }
+.repo-list ul { list-style: none; padding: 0; }
+.repo-list li button {
+  display: flex; gap: 10px; width: 100%; padding: 10px 8px; cursor: pointer;
+  background: none; border: 0; border-radius: 6px; color: inherit; font: inherit; text-align: left;
+}
+.repo-list li button:hover, .repo-list li button:focus-visible { background: rgba(148, 163, 184, 0.15); }
+.repo-name { flex: 1; }
+.repo-state { opacity: 0.7; }
+.repo-mark.running { color: #22c55e; }
+.repo-mark.blocked { color: #eab308; }
+.repo-mark.closed { opacity: 0.4; }

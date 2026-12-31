@@ -20,6 +20,7 @@ pub struct TaskMutationInput {
 use crate::ai_driver;
 use crate::ai_driver_log;
 use crate::workspace_settings::{self, WorkspaceSettingsSnapshot};
+use crate::windows;
 use crate::AIDriverMsg;
 use crate::SessionManager;
 
@@ -56,7 +57,6 @@ static TASK_QUEUE_BUSY: LazyLock<Mutex<HashSet<String>>> =
 static WAIT_PTY_LAST_EMIT: LazyLock<Mutex<HashMap<String, Instant>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-const WINDOW_LABEL_MAIN: &str = "main";
 const WAIT_PTY_THROTTLE: Duration = Duration::from_secs(8);
 
 /// PTY 未注册时给用户可看见的说明（此前完全静默，易被误认为「没支持跑任务」）。
@@ -77,7 +77,7 @@ fn maybe_emit_wait_pty<R: Runtime>(app: &AppHandle<R>, cwd: &str) {
     ai_driver_log::record_and_emit(
         app,
         AIDriverMsg {
-            session_id: WINDOW_LABEL_MAIN.to_string(),
+            session_id: windows::label_for(cwd),
             thought:
                 "终端 PTY 尚未就绪：任务仍为排队，shell 启动后会自动重试；也可手动点「Retry queue」。"
                     .to_string(),
@@ -88,17 +88,6 @@ fn maybe_emit_wait_pty<R: Runtime>(app: &AppHandle<R>, cwd: &str) {
             phase: Some("queue".to_string()),
         },
     );
-}
-
-/// 优先与 `spawn_session` 注册的 **`main`** 窗一致；否则取任意已存在 PTY（字典序），避免多窗或竞态下找不到会话。
-fn resolve_pty_session_label(sessions: &SessionManager) -> Option<String> {
-    let map = sessions.sessions.lock().ok()?;
-    if map.contains_key(WINDOW_LABEL_MAIN) {
-        return Some(WINDOW_LABEL_MAIN.to_string());
-    }
-    let mut keys: Vec<String> = map.keys().cloned().collect();
-    keys.sort();
-    keys.into_iter().next()
 }
 
 /// 从磁盘加载任务列表（与 `get_workspace_data` 相同解析路径）。
@@ -146,7 +135,8 @@ fn emit_tasks_updated<R: Runtime>(app: &AppHandle<R>, cwd: &str, tasks: &[TaskRe
         Ok(j) => j,
         Err(_) => return,
     };
-    let _ = app.emit(
+    let _ = app.emit_to(
+        windows::label_for(cwd).as_str(),
         "workspace_tasks_updated",
         serde_json::json!({ "cwd": cwd, "tasksJson": json }),
     );
@@ -178,7 +168,7 @@ async fn dispatch_if_idle<R: Runtime>(app: AppHandle<R>, sessions: SessionManage
             ai_driver_log::record_and_emit(
                 &app,
                 AIDriverMsg {
-                    session_id: WINDOW_LABEL_MAIN.to_string(),
+                    session_id: windows::label_for(&cwd),
                     thought: e,
                     action: "TASK_RUNNER_ERROR".to_string(),
                     backend: None,
@@ -212,7 +202,11 @@ async fn run_once<R: Runtime>(
     };
 
     // PTY 未就绪时不改状态：保持 queued，终端 spawn 后会 `try_run_task_queue`。
-    let Some(window_label) = resolve_pty_session_label(sessions) else {
+    let Some(window_label) = sessions
+        .sessions
+        .lock()
+        .ok()
+        .and_then(|map| windows::session_label_for(&map, cwd)) else {
         maybe_emit_wait_pty(app, cwd);
         return Ok(());
     };
@@ -423,7 +417,7 @@ fn task_mark_done_impl<R: Runtime>(
     ai_driver_log::record_and_emit(
         app,
         AIDriverMsg {
-            session_id: WINDOW_LABEL_MAIN.to_string(),
+            session_id: windows::label_for(cwd),
             thought: format!("任务「{title}」已标记完成（用户）"),
             action: "TASK_DONE".to_string(),
             backend: None,
@@ -466,7 +460,7 @@ fn task_mark_cancelled_impl<R: Runtime>(
     ai_driver_log::record_and_emit(
         app,
         AIDriverMsg {
-            session_id: WINDOW_LABEL_MAIN.to_string(),
+            session_id: windows::label_for(cwd),
             thought: "用户取消任务".to_string(),
             action: "TASK_CANCELLED".to_string(),
             backend: None,

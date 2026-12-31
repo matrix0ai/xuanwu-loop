@@ -76,7 +76,7 @@ export function WorkspaceOnboardingSelection({
 
         <div className="onboarding-actions">
           <button className="onboarding-btn secondary" onClick={onCancel}>
-            重新选择目录
+            关闭窗口
           </button>
           <button className="onboarding-btn primary" onClick={() => onConfirm(cli, llm)}>
             启动工作区
