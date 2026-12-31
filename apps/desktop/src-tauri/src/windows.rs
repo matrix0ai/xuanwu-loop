@@ -17,6 +17,11 @@ pub fn label_for(path: &str) -> String {
     format!("{PROJECT_PREFIX}{:016x}", path_hash(&canonical(path)))
 }
 
+#[cfg(test)]
+pub fn canonical_for_test(path: &str) -> String {
+    canonical(path)
+}
+
 fn registry_path() -> Result<PathBuf, String> {
     Ok(global_settings::settings_path()?.with_file_name("repos.json"))
 }

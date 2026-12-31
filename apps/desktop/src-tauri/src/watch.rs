@@ -442,3 +442,95 @@ mod tests {
         assert!(watch.wants_consult(t0 + Duration::from_secs(DEFAULT_RECHECK_SECS)));
     }
 }
+
+/// Real tmux, real PTY, real decider; only the CLI being watched is a script.
+/// `cargo test -p xuanwu -- --ignored` (calls `claude`, so it costs tokens).
+#[cfg(all(test, unix))]
+mod end_to_end {
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, Instant};
+
+    use tauri::Manager;
+
+    use crate::{windows, SessionManager};
+
+    const FAKE_CLI: &str = r#"#!/bin/sh
+echo "fake-cli ready. Type your request."
+printf '> '
+while IFS= read -r line; do [ -n "$line" ] && break; done
+sleep 1
+clear
+echo "I need to read README.md to do this."
+echo "Do you want to allow reading README.md?"
+echo "  1. Yes"
+echo "  2. No"
+printf 'Choice: '
+read -r choice
+echo "$choice" > choice.txt
+clear
+echo "Read README.md. The project name is: demo."
+echo "Task finished. Nothing else to do."
+printf '> '
+sleep 600
+"#;
+
+    #[test]
+    #[ignore = "calls the claude CLI"]
+    fn a_task_runs_to_done_by_itself() {
+        let dir = std::env::temp_dir().join(format!("xuanwu-e2e-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".xuanwu")).unwrap();
+        let cli = dir.join("fake-cli");
+        std::fs::write(&cli, FAKE_CLI).unwrap();
+        std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let cwd = windows::canonical_for_test(&dir.to_string_lossy());
+        task_file::save(
+            &cwd,
+            &[task_file::TaskRecord {
+                id: "e2e".into(),
+                title: "Read README.md and tell me the project name".into(),
+                status: task_file::QUEUED.into(),
+                max_turns: Some(4),
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+
+        let app = tauri::test::mock_builder()
+            .manage(SessionManager::default())
+            .plugin(tauri_plugin_notification::init())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let window = tauri::WebviewWindowBuilder::new(&app, windows::label_for(&cwd), Default::default())
+            .build()
+            .unwrap();
+        let sessions = app.state::<SessionManager>();
+        super::spawn(app.handle().clone(), sessions.inner().clone());
+        tauri::async_runtime::block_on(crate::spawn_session(
+            window.as_ref().window(),
+            sessions.clone(),
+            Some(cli.to_string_lossy().into_owned()),
+            Some(cwd.clone()),
+        ))
+        .unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(300);
+        let mut task = task_file::load(&cwd).unwrap().remove(0);
+        while Instant::now() < deadline
+            && !matches!(task.status.as_str(), task_file::DONE | task_file::BLOCKED)
+        {
+            std::thread::sleep(Duration::from_secs(2));
+            task = task_file::load(&cwd).unwrap().remove(0);
+        }
+        for m in crate::ai_driver_log::snapshot() {
+            println!("{} | {}", m.action, m.thought);
+        }
+        let session = tmux_session::session_name(&cwd, &cli.to_string_lossy());
+        let _ = std::process::Command::new("tmux")
+            .args(["-L", tmux_session::SOCKET, "kill-session", "-t", &session])
+            .status();
+        let choice = std::fs::read_to_string(dir.join("choice.txt")).unwrap_or_default();
+        println!("task: {task:?}");
+        assert_eq!(choice.trim(), "1", "the agent picks the allowed option");
+        assert_eq!(task.status, task_file::DONE);
+    }
+}
