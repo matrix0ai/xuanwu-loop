@@ -29,7 +29,7 @@ const TOOLS: Record<string, Tool> = {
     request: () => ({ path: "/v1/projects" }),
   },
   list_tasks: {
-    description: "Tasks of one repo: status, turns used, schedule and why one is blocked.",
+    description: "Tasks of one repo: status, loops run, schedule and why one is blocked.",
     properties: { repo },
     required: ["repo"],
     request: (a) => ({ path: query("/v1/tasks", { repo: a.repo }) }),
@@ -41,7 +41,7 @@ const TOOLS: Record<string, Tool> = {
       repo,
       title: { type: "string", description: "What to do, self-contained" },
       notes: { type: "string", description: "Context and how to tell it is finished" },
-      maxTurns: { type: "number", description: "Inputs the loop may send, default 10" },
+      maxLoops: { type: "number", description: "How many times to run the task, default 1" },
       every: { type: "string", description: "Optional repeat, such as 30m, 2h or 1d" },
     },
     required: ["repo", "title"],

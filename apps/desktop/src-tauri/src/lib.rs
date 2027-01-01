@@ -93,6 +93,9 @@ pub struct AIDriverMsg {
     pub task_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub phase: Option<String>,
+    /// Unix milliseconds, set when recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
 }
 
 #[tauri::command]
@@ -211,11 +214,14 @@ async fn spawn_session<R: Runtime>(
             .map_err(|e| eprintln!("headless screen: {e}"))
             .ok();
 
+        // The start of a character split across two reads.
+        let mut pending = Vec::new();
+
         loop {
             match reader.read(&mut local_buffer) {
                 Ok(n) if n > 0 => {
                     let data_bytes = &local_buffer[..n];
-                    let data_str = String::from_utf8_lossy(data_bytes).to_string();
+                    let data_str = decode_utf8(&mut pending, data_bytes);
 
                     // 1. Update session buffer for AI context
                     {
@@ -308,6 +314,7 @@ async fn spawn_session<R: Runtime>(
                             auto_replied: None,
                             task_id: None,
                             phase: None,
+                            at: None,
                         };
                         ai_driver_log::record_and_emit(&window_clone.app_handle(), pending);
 
@@ -334,6 +341,7 @@ async fn spawn_session<R: Runtime>(
                                     auto_replied: Some(outcome.auto_replied),
                                     task_id: None,
                                     phase: None,
+                                    at: None,
                                 },
                             );
                             if auto {
@@ -357,6 +365,37 @@ async fn spawn_session<R: Runtime>(
     });
 
     Ok(())
+}
+
+/// Decode a chunk of terminal output, keeping an incomplete last character for the next one.
+fn decode_utf8(pending: &mut Vec<u8>, chunk: &[u8]) -> String {
+    pending.extend_from_slice(chunk);
+    let mut end = pending.len();
+    let mut at = 0;
+    while let Err(e) = std::str::from_utf8(&pending[at..]) {
+        match e.error_len() {
+            Some(bad) => at += e.valid_up_to() + bad,
+            None => {
+                end = at + e.valid_up_to();
+                break;
+            }
+        }
+    }
+    let text = String::from_utf8_lossy(&pending[..end]).into_owned();
+    pending.drain(..end);
+    text
+}
+
+#[cfg(test)]
+#[test]
+fn a_character_split_across_reads_stays_whole() {
+    let bytes = "中─a".as_bytes();
+    for cut in 0..=bytes.len() {
+        let mut pending = Vec::new();
+        let text = decode_utf8(&mut pending, &bytes[..cut]) + &decode_utf8(&mut pending, &bytes[cut..]);
+        assert_eq!(text, "中─a", "cut at {cut}");
+    }
+    assert_eq!(decode_utf8(&mut Vec::new(), b"a\xffb"), "a\u{fffd}b");
 }
 
 #[tauri::command]
@@ -448,6 +487,16 @@ async fn save_workspace_settings(
 }
 
 pub use global_settings::GlobalSettings;
+
+/// Which of the variables that override global settings are set.
+#[tauri::command]
+fn get_env_overrides() -> Vec<String> {
+    ["OMLX_URL", "OMLX_API_KEY", "OMLX_MODEL", "OLLAMA_URL", "OLLAMA_API_KEY", "OLLAMA_MODEL"]
+        .iter()
+        .map(|k| format!("XUANWU_{k}"))
+        .filter(|k| std::env::var(k).is_ok_and(|v| !v.trim().is_empty()))
+        .collect()
+}
 
 #[tauri::command]
 async fn get_global_settings() -> Result<GlobalSettings, String> {
@@ -568,8 +617,7 @@ fn list_files(cwd: String) -> Result<Vec<FileInfo>, String> {
         for entry in entries.flatten() {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().to_string();
-            // Skip hidden files to avoid noise, except maybe .xuanwu, but usually better to list normal files
-            if name.starts_with('.') && name != ".xuanwu" {
+            if name == ".git" || name == ".DS_Store" {
                 continue;
             }
             files.push(FileInfo {
@@ -717,6 +765,7 @@ pub fn run() {
             spawn_session,
             windows::list_repos,
             windows::open_repo,
+            windows::remove_repo,
             windows::window_repo,
             project_files::read_project_file,
             p_input,
@@ -730,6 +779,7 @@ pub fn run() {
             ai_driver_llm_health,
             save_workspace_settings,
             get_global_settings,
+            get_env_overrides,
             save_global_settings,
             get_global_settings_raw,
             save_global_settings_raw,

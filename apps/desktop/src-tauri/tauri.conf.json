@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Baize",
+  "productName": "Xuanwu",
   "version": "0.1.0",
   "identifier": "com.xuanwu.app",
   "build": {
@@ -13,8 +13,10 @@
     "windows": [
       {
         "title": "Xuanwu",
-        "width": 1600,
-        "height": 1000
+        "width": 420,
+        "height": 560,
+        "minWidth": 340,
+        "minHeight": 320
       }
     ],
     "security": {

@@ -30,14 +30,19 @@ pub fn find_in_path(program: &str) -> bool {
 
 /// Arguments of the attach client: create the session if needed, then attach.
 pub fn attach_args(session: &str, cwd: &str, program: &str) -> Vec<String> {
-    [
-        "-L", SOCKET, "new-session", "-A", "-s", session, "-c", cwd, program, ";",
+    let mut args: Vec<&str> = vec![
+        // -u: UTF-8 even when the app was started without a locale.
+        "-u", "-L", SOCKET, "new-session", "-A", "-s", session, "-c", cwd, program, ";",
         "set-option", "status", "off", ";",
-        "set-option", "window-size", "latest",
-    ]
-    .iter()
-    .map(|s| s.to_string())
-    .collect()
+        "set-option", "window-size", "latest", ";",
+        // Wheel scrolls back, as in a regular terminal.
+        "set-option", "mouse", "on",
+    ];
+    if cfg!(target_os = "macos") {
+        // Drag-select goes to the system clipboard.
+        args.extend([";", "set-option", "-s", "copy-command", "pbcopy"]);
+    }
+    args.iter().map(|s| s.to_string()).collect()
 }
 
 fn run(socket: &str, args: &[&str], stdin: Option<&str>) -> Result<String, String> {
@@ -71,7 +76,7 @@ fn target(session: &str) -> String {
 
 /// History plus visible screen, wrapped lines joined.
 pub fn capture(socket: &str, session: &str) -> Result<String, String> {
-    run(socket, &["capture-pane", "-p", "-J", "-S", "-200", "-t", &target(session)], None)
+    run(socket, &["capture-pane", "-p", "-J", "-S", "-3000", "-t", &target(session)], None)
 }
 
 /// Bracketed paste, so newlines inside `text` do not submit early.

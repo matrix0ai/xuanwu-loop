@@ -40,10 +40,20 @@ fn register(file: &Path, root: &str) -> Result<(), String> {
         return Ok(());
     }
     repos.push(root.to_string());
+    write_registry(file, &repos)
+}
+
+fn unregister(file: &Path, root: &str) -> Result<(), String> {
+    let mut repos = read_registry(file)?;
+    repos.retain(|r| r != root);
+    write_registry(file, &repos)
+}
+
+fn write_registry(file: &Path, repos: &[String]) -> Result<(), String> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let json = serde_json::to_string_pretty(&repos).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string_pretty(repos).map_err(|e| e.to_string())?;
     std::fs::write(file, json).map_err(|e| e.to_string())
 }
 
@@ -131,6 +141,16 @@ pub async fn open_repo<R: Runtime>(app: AppHandle<R>, path: String) -> Result<()
     Ok(())
 }
 
+/// Take the project off the list and close its window. The folder is not touched.
+#[tauri::command]
+pub fn remove_repo<R: Runtime>(app: AppHandle<R>, path: String) -> Result<(), String> {
+    unregister(&registry_path()?, &path)?;
+    match app.get_webview_window(&label_for(&path)) {
+        Some(window) => window.close().map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
 /// The repo folder the calling project window is scoped to.
 #[tauri::command]
 pub fn window_repo<R: Runtime>(window: WebviewWindow<R>) -> Result<String, String> {
@@ -170,12 +190,14 @@ mod tests {
     }
 
     #[test]
-    fn registry_adds_once() {
+    fn registry_adds_once_and_removes() {
         let file = std::env::temp_dir().join(format!("xuanwu-repos-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&file);
         register(&file, "/repo/a").unwrap();
         register(&file, "/repo/a").unwrap();
         assert_eq!(read_registry(&file).unwrap(), vec!["/repo/a"]);
+        unregister(&file, "/repo/a").unwrap();
+        assert!(read_registry(&file).unwrap().is_empty());
         std::fs::remove_file(file).unwrap();
     }
 }

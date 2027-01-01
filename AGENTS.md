@@ -85,7 +85,7 @@ cargo test --workspace
 ## RFCs & specs
 
 - RFC index: **`.spec/ROADMAP.md`**. Specs are in `.spec/rfc/`; manage them with the `specify` skill.
-- **Policy:** `.spec/rfc/0007-rfc-authoring-policy.md` — one RFC per coherent topic; **new behavior or public contract → new numbered RFC or revise the owning RFC**; avoid dumping unrelated sections into a single “mega” RFC.
+- **Policy:** `.spec/rfc/completed/0007-rfc-authoring-policy.md` — one RFC per coherent topic; **new behavior or public contract → new numbered RFC or revise the owning RFC**; avoid dumping unrelated sections into a single “mega” RFC.
 - Cross-reference relevant RFCs when changing persistence, AI Driver, task queue, LLM backends, or **prompt patterns** (e.g. 0004–0010; **0010** owns named pattern I/O for each LLM call).
 - **Agent bridge (RFC 0003 / 0018):** HTTP on **`127.0.0.1`**, started with the app. Port and token are written to **`~/.xuanwu/bridge.json`** (0600); **`XUANWU_MCP_HTTP_PORT`** / **`XUANWU_MCP_HTTP_TOKEN`** fix them. Every data route needs the token. **`@xuanwu/mcp`** (`packages/mcp`) exposes the task and debug tools; usage is in **`skills/xuanwu/SKILL.md`**. No route may approve or unblock a task.
 - **Loop (RFC 0013 / 0014):** `watch.rs` watches each project's screen; `crates/loop-decider` asks a headless CLI; `crates/task-file` owns `.xuanwu/task.json`. End-to-end check (calls `claude`): `cargo test -p xuanwu -- --ignored`.

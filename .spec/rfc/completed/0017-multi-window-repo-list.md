@@ -1,6 +1,6 @@
 # RFC 0017: Multiple project windows and repo list
 
-**Status:** Approved
+**Status:** Implemented
 
 ## Summary
 
@@ -24,7 +24,7 @@ Each project window is scoped to one canonical repo folder, and its label is der
 
 Every terminal, task and log operation is routed by the project's window label. The fallback to `main` or any session is removed. Events (`pt_output`, `ai_driver_msg`, `workspace_tasks_updated`) go to the owning window only.
 
-Repo list: known projects are stored in `~/.xuanwu/repos.json`. The list lives in its own standalone window, not inside project windows. That window opens at app start, can add a folder, and can be reopened from the app menu. Closing it leaves project windows and their loops running. Each entry shows one state:
+Repo list: known projects are stored in `~/.xuanwu/repos.json`. The list lives in its own standalone window, not inside project windows. That window opens at app start, can add a folder, can remove a project (its window closes and no file is touched), and can be reopened from the app menu. Closing it leaves project windows and their loops running. Each entry shows one state:
 
 | State | Meaning |
 | :--- | :--- |
@@ -32,6 +32,8 @@ Repo list: known projects are stored in `~/.xuanwu/repos.json`. The list lives i
 | blocked | window open, a task is waiting for the user |
 | idle | window open, no running or blocked task |
 | closed | no window |
+
+The repo list window is small (420×560, at least 340×320). Each entry is one row with a state dot, name, path and state label. "Add folder" is the primary button.
 
 Clicking an entry brings its window to the front, or opens one. Closing a window stops its loop; the tmux session survives (RFC 0015) and reattaches on reopen.
 

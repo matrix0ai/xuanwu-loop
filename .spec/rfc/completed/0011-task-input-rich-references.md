@@ -1,16 +1,17 @@
 # RFC 0011: Task Panel — Rich Composer, `@` File References, Keyboard Submit
 
-- **Status**: Draft
+**Status:** Implemented
 - **Created**: 2026-03-29
 - **Revision**: 0.3 (`references[]` + P-REFINE alignment)
 
-> **Pending change (Draft):** RFC 0013 changes where tasks are persisted (`task.json`). The text below describes current behavior until then.
 
 ---
 
+> **Closing note (2026-12-31):** `references` are typed to the CLI as written; there is no `P-REFINE` step. Tasks are stored in `task.json` (RFC 0013).
+
 ## 📖 Summary
 
-This RFC specifies the **task panel bottom composer** UX: a **richer** input than a plain one-line field, **`@` references** to workspace files (including a **“current file”** shortcut), and **Shift+Enter** to **enqueue** a task in one gesture. It **does not** redefine the backend queue runner — that remains **[RFC 0009](./0009-task-queue-refine-pty.md)**.
+This RFC specifies the **task panel bottom composer** UX: a **richer** input than a plain one-line field, **`@` references** to workspace files (including a **“current file”** shortcut), and **Cmd/Ctrl+Enter** to **enqueue** a task in one gesture. It **does not** redefine the backend queue runner — that remains **[RFC 0009](../rejected/0009-task-queue-refine-pty.md)**.
 
 ---
 
@@ -22,7 +23,7 @@ This RFC specifies the **task panel bottom composer** UX: a **richer** input tha
 | Three-column shell layout, “task list + rich input” mentioned at high level | **RFC 0001** | Layout only; **no** composer interaction model. |
 | `title` / `notes` for **P-REFINE** | **RFC 0009** / **0010** | **No** normative UI for how `notes` are authored, file context, or keyboard shortcuts. |
 
-Without this RFC, **product expectations** (rich box, `@`, Shift+Enter) are **implementation details** only — risky for cross-platform parity and testing.
+Without this RFC, **product expectations** (rich box, `@`, Cmd/Ctrl+Enter) are **implementation details** only — risky for cross-platform parity and testing.
 
 ---
 
@@ -30,7 +31,7 @@ Without this RFC, **product expectations** (rich box, `@`, Shift+Enter) are **im
 
 ### In scope
 
-1. **Composer** — Multiline input; **Shift+Enter** submits (enqueue new task); **Enter** alone inserts newline (same as typical chat UIs).
+1. **Composer** — Multiline input; **Cmd/Ctrl+Enter** submits (enqueue new task); **Enter** and **Shift+Enter** insert a newline.
 2. **`@` references** — User can insert **workspace-relative paths** to files (and optionally folders) so **P-REFINE** receives explicit context. Minimum MVP:
    - Typing **`@`** opens a **filterable list** of paths under the workspace root (reuse or mirror sidebar file listing semantics).
    - **`@`** + **current file**: If the UI tracks an **active file path** (e.g. last selected node in the file tree), a dedicated action (e.g. `@` then *Current file* or a default chip) inserts that path.
@@ -50,11 +51,11 @@ Without this RFC, **product expectations** (rich box, `@`, Shift+Enter) are **im
 
 | Input | Behavior |
 | :--- | :--- |
-| **Shift+Enter** | **Submit**: parse composer → new **`queued`** task (same rules as today: first line `title`, rest `notes` + embedded refs), persist, then rely on **RFC 0009** runner trigger (see §Alignment). |
+| **Cmd/Ctrl+Enter** | **Submit**: parse composer → new **`queued`** task (same rules as today: first line `title`, rest `notes` + embedded refs), persist, then rely on **RFC 0009** runner trigger (see §Alignment). |
 | **Enter** | Newline in composer (does not submit). |
-| **Add Task** button | Same as Shift+Enter (optional duplicate affordance). |
+| **Add Task** button | Same as Cmd/Ctrl+Enter (optional duplicate affordance). |
 
-Accessibility: composer **MUST** expose a label / `aria-describedby` hint that documents Shift+Enter vs Enter.
+Accessibility: composer **MUST** expose a label / `aria-describedby` hint that documents Cmd/Ctrl+Enter vs Enter.
 
 ---
 
@@ -75,7 +76,7 @@ Accessibility: composer **MUST** expose a label / `aria-describedby` hint that d
 
 **UI contract (this RFC):**
 
-- After Shift+Enter, the client **MUST** persist tasks (same path as today: `save_workspace_data` / debounced sync) so the runner is scheduled **without** requiring a separate **Execute** click — **Execute** may remain as a **manual retry** only if desired, but **MUST NOT** be the only path to start an idle queue.
+- After Cmd/Ctrl+Enter, the client **MUST** persist tasks (same path as today: `save_workspace_data` / debounced sync) so the runner is scheduled **without** requiring a separate **Execute** click — **Execute** may remain as a **manual retry** only if desired, but **MUST NOT** be the only path to start an idle queue.
 
 ---
 
@@ -95,7 +96,7 @@ When implementing **B**:
 
 | Phase | Deliverable |
 | :--- | :--- |
-| **P0** | Shift+Enter submit; persist → auto-dispatch per **0009**; hide or repurpose **Execute** if redundant. |
+| **P0** | Cmd/Ctrl+Enter submit; persist → auto-dispatch per **0009**; hide or repurpose **Execute** if redundant. |
 | **P1** | `@` picker + insert path string into `notes` (MVP **A** serialization). |
 | **P2** | `activeFilePath` + “current file” quick ref; optional **`references`** array (**B**) + refine prompt uses it. |
 
@@ -106,7 +107,7 @@ When implementing **B**:
 | Item | Status |
 | :--- | :--- |
 | Multiline composer + Add Task | **Shipped** (`TaskComposer.tsx`) |
-| Shift+Enter enqueue + `save_workspace_data` → idle runner (RFC 0009) | **Shipped**（无需再点主按钮启动空闲队列） |
+| Cmd/Ctrl+Enter enqueue + `save_workspace_data` → idle runner (RFC 0009) | **Shipped**（无需再点主按钮启动空闲队列） |
 | Manual queue retry（原 Execute） | **Shipped**（「Retry queue」次要按钮） |
 | `@` path picker + `list_workspace_paths_for_picker` | **Shipped** |
 | `activeFilePath` +「@当前文件」 | **Shipped**（侧边栏点击文件） |
@@ -140,6 +141,6 @@ When implementing **B**:
 
 ## Revision history
 
-- **0.1** — Initial: rich composer, `@`, Shift+Enter, alignment with 0009 runner triggers.
+- **0.1** — Initial: rich composer, `@`, Cmd/Ctrl+Enter, alignment with 0009 runner triggers.
 - **0.2** — Shipped rows + implementation map; MVP-A = inline `@path` in `notes` (Phase B `references[]` still open).
 - **0.3** — Phase B: `references[]` persisted + `build_refine_prompt` context block; UI chips + `@` sync.

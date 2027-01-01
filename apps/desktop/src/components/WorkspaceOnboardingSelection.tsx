@@ -21,15 +21,15 @@ export function WorkspaceOnboardingSelection({
   return (
     <div className="onboarding-center">
       <div className="onboarding-card wide">
-        <h1>配置工作区</h1>
+        <h1>Set up this project</h1>
         <p className="onboarding-path-preview">
-          正在打开: <code>{path}</code>
+          Opening <code>{path}</code>
         </p>
         
         <div className="onboarding-selection-grid">
           {/* ... CLI options ... */}
           <div className="selection-group">
-            <h3>终端代理 (CLI)</h3>
+            <h3>Terminal CLI</h3>
             <div className="radio-list">
               {PREFERRED_CLI_OPTIONS.map((opt) => (
                 <label key={opt.value} className={`selection-radio ${cli === opt.value ? 'active' : ''}`}>
@@ -51,7 +51,7 @@ export function WorkspaceOnboardingSelection({
 
           {/* ... LLM options ... */}
           <div className="selection-group">
-            <h3>AI 推理后端</h3>
+            <h3>Local model</h3>
             <div className="radio-list">
               {LLM_PROVIDER_OPTIONS.map((opt) => (
                 <label key={opt.value} className={`selection-radio ${llm === opt.value ? 'active' : ''}`}>
@@ -76,10 +76,10 @@ export function WorkspaceOnboardingSelection({
 
         <div className="onboarding-actions">
           <button className="onboarding-btn secondary" onClick={onCancel}>
-            关闭窗口
+            Close window
           </button>
           <button className="onboarding-btn primary" onClick={() => onConfirm(cli, llm)}>
-            启动工作区
+            Start
           </button>
         </div>
       </div>

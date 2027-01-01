@@ -9,4 +9,5 @@ export interface GlobalSettings {
   ollamaUrl?: string | null;
   ollamaApiKey?: string | null;
   ollamaModel?: string | null;
+  theme?: string | null;
 }

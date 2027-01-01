@@ -1,20 +1,20 @@
-# RFC 0013: Task file, turn limit and schedule (child of 0012)
+# RFC 0013: Task file, loop count and schedule (child of 0012)
 
-**Status:** Approved
+**Status:** Implemented
 
 **Parent:** [0012](0012-loop-manager.md)
 
 ## Summary
 
-`.xuanwu/task.json` lists the tasks to run. Each task may set a turn limit and a schedule.
+`.xuanwu/task.json` lists the tasks to run. Each task may set how many loops (runs) it gets and a schedule.
 
 ## Problem
 
-Tasks live in `.xuanwu/task.toml`, have no turn limit, and run only once.
+Tasks live in `.xuanwu/task.toml`, have no loop count, and run only once.
 
 ## Goals
 
-One hand-editable JSON file that says what runs, how many turns it may take, and how often.
+One hand-editable JSON file that says what runs, how many times, and how often.
 
 ## Non-goals
 
@@ -25,7 +25,7 @@ How the screen is judged (RFC 0014). Cron expressions. Running while the app is 
 ```json
 {
   "tasks": [
-    { "id": "fix-lint", "title": "Fix all lint errors", "status": "queued", "maxTurns": 5 },
+    { "id": "fix-lint", "title": "Fix all lint errors", "status": "queued", "maxLoops": 5 },
     { "id": "deps", "title": "Check outdated dependencies", "status": "queued", "every": "1d" }
   ]
 }
@@ -33,10 +33,11 @@ How the screen is judged (RFC 0014). Cron expressions. Running while the app is 
 
 | Field | Meaning |
 | :--- | :--- |
-| `maxTurns` | Positive integer, default 10. One turn is one input sent to the CLI, the first injection included. |
+| `maxLoops` | Positive integer, default 1. One loop is one whole run of the task. A finished task returns to `queued` until it has had that many runs. |
 | `every` | Optional. `<n>m`, `<n>h` or `<n>d`. Absent means run once. |
 | `lastRunAt` | Written by the app when a run starts. ISO-8601. |
-| `turnsUsed` | Written by the app. |
+| `loopsUsed` | Runs started. Written by the app. |
+| `inputsSent` | Inputs sent in the current run. Written by the app. |
 | `memory` | The Xuanwu agent's notes (RFC 0014). |
 | `blockedReason` | Why the task waits for the user. |
 | `source` | `user` or `mcp` (RFC 0018). |
@@ -45,7 +46,7 @@ How the screen is judged (RFC 0014). Cron expressions. Running while the app is 
 
 Other RFC 0009 fields are unchanged.
 
-A scheduled task is due when `lastRunAt` is absent or `lastRunAt + every` has passed. A finished scheduled task returns to `queued`. Missed periods run once, not once per period. A `blocked` task pauses the queue of its project until the user chooses Continue or Cancel (RFC 0014). A new run of a scheduled task starts with `turnsUsed` 0 and keeps `memory`. The app checks for due tasks every 60 seconds.
+A scheduled task is due when `lastRunAt` is absent or `lastRunAt + every` has passed. A finished scheduled task returns to `queued`. Missed periods run once, not once per period. A `blocked` task pauses the queue of its project until the user chooses Continue or Cancel (RFC 0014). `every` spaces the runs. With `every` and no `maxLoops` the task repeats until cancelled. Each new run keeps `memory`. The app checks for due tasks every 60 seconds.
 
 The runner takes the first due `queued` task in file order. One task runs at a time.
 
@@ -61,7 +62,7 @@ Migration: if `task.json` is absent and `task.toml` exists, read the TOML, write
 
 ### Task 3
 
-`TaskComposer.tsx` and `lib.rs` workspace data commands: show turns, schedule and `blocked`.
+`TaskComposer.tsx` and `lib.rs` workspace data commands: show loops, schedule and `blocked`.
 
 ## Acceptance
 

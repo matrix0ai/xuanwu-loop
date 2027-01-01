@@ -14,7 +14,7 @@ export interface LlmHealthEntry {
 /** 将探测结果格式化为简短状态行（用于底部状态栏）。 */
 export function formatLlmStatusLine(entries: readonly LlmHealthEntry[]): string {
   if (entries.length === 0) {
-    return "未探测";
+    return "not checked";
   }
   return entries
     .map((e) => {
@@ -24,7 +24,7 @@ export function formatLlmStatusLine(entries: readonly LlmHealthEntry[]): string 
           : e.provider === LLM_BACKEND_OLLAMA
             ? "Ollama"
             : e.provider;
-      return `${label}: ${e.reachable ? "在线" : "离线"}`;
+      return `${label}: ${e.reachable ? "online" : "offline"}`;
     })
     .join(" · ");
 }

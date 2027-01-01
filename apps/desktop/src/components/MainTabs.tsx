@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Editor, { DiffEditor } from "@monaco-editor/react";
 import { invoke } from "@tauri-apps/api/core";
 import { TERMINAL_TAB, tabId, type TabState, type ViewTab } from "../lib/mainTabs";
+import { defineMonacoThemes, useTheme } from "../lib/theme";
 
 const OPTIONS = { readOnly: true, minimap: { enabled: false }, fontSize: 13, automaticLayout: true };
 
@@ -11,6 +12,7 @@ interface Contents {
 }
 
 function FileView({ tab }: { tab: ViewTab }) {
+  const theme = useTheme();
   const [contents, setContents] = useState<Contents | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,7 +31,8 @@ function FileView({ tab }: { tab: ViewTab }) {
   // Monaco picks the language from the path's extension.
   return tab.kind === "diff" ? (
     <DiffEditor
-      theme="vs-dark"
+      theme={theme}
+      beforeMount={defineMonacoThemes}
       original={contents.head}
       modified={contents.current}
       originalModelPath={`head/${tab.path}`}
@@ -37,7 +40,7 @@ function FileView({ tab }: { tab: ViewTab }) {
       options={OPTIONS}
     />
   ) : (
-    <Editor theme="vs-dark" path={tab.path} value={contents.current} options={OPTIONS} />
+    <Editor theme={theme} beforeMount={defineMonacoThemes} path={tab.path} value={contents.current} options={OPTIONS} />
   );
 }
 

@@ -12,10 +12,12 @@ Status: early. Built and tested on macOS only.
 2. The CLI runs in a tmux session. libghostty-vt keeps the screen state.
 3. When the screen is quiet, the Xuanwu agent reads it and decides.
 4. It sends only low-risk input. Anything else blocks the task and shows a notification.
-5. A task stops at its turn limit (`maxTurns`, default 10). `every` repeats it on a schedule.
+5. `maxLoops` is how many times a task runs (default 1). `every` spaces the runs; without
+   `maxLoops` a scheduled task repeats until you cancel it.
 
 What the agent may approve comes from `~/.xuanwu/approval.md`. The default allows reading, editing
-inside the workspace and running tests, and asks for everything else.
+inside the workspace, running tests and committing finished work locally, and asks for everything
+else, including pushing.
 
 ## Requirements
 

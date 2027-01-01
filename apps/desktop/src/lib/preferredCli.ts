@@ -30,28 +30,28 @@ export const PREFERRED_CLI_OPTIONS: ReadonlyArray<{
 }> = [
   {
     value: PREFERRED_CLI_AUTO,
-    label: "自动（推荐）",
-    description: "依次尝试 Cursor → Claude → Codex，全部失败则打开系统 shell",
+    label: "Auto (recommended)",
+    description: "Cursor, Claude, then Codex; a shell if none",
   },
   {
     value: PREFERRED_CLI_CLAUDE,
     label: "Claude",
-    description: "优先 claude (Claude Code)；不可用时打开系统 shell",
+    description: "claude (Claude Code); a shell if missing",
   },
   {
     value: PREFERRED_CLI_CURSOR,
     label: "Cursor CLI",
-    description: "尝试 cursor；不可用时打开系统 shell",
+    description: "cursor; a shell if missing",
   },
   {
     value: PREFERRED_CLI_CODEX,
     label: "Codex",
-    description: "尝试 codex；不可用时打开系统 shell",
+    description: "codex; a shell if missing",
   },
   {
     value: PREFERRED_CLI_SHELL,
-    label: "仅系统 Shell",
-    description: "不启动 agent CLI，直接 zsh / PowerShell",
+    label: "Shell only",
+    description: "No agent CLI, just zsh or PowerShell",
   },
 ];
 

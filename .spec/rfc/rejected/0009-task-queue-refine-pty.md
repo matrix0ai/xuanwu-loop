@@ -1,12 +1,15 @@
 # RFC 0009: Task Queue — Idle Dequeue, oMLX-First Refine, PTY Inject
 
-- **Status**: Draft
+**Status:** Superseded
 - **Created**: 2026-03-29
 - **Revision**: 0.4 (optional `references[]` on task record — **RFC 0011** Phase B)
 
-> **Pending change (Draft):** RFC 0013 changes the task file and states, RFC 0014 adds automatic completion, RFC 0015 changes injection, RFC 0017 changes routing. The text below describes current behavior until then.
 
 ---
+
+> **Changed by RFC 0014:** the loop no longer refines. It types the task's title, notes and references into the CLI as the user wrote them. The `P-REFINE` text below is history.
+
+> **Closing note (2026-12-31):** Superseded by 0014. Task storage and limits are in 0013; the task is typed as written, with no refine step.
 
 ## 📖 Summary
 
@@ -32,7 +35,7 @@ This RFC specifies the **executable task pipeline** left as a target in **RFC 00
 - Replacing the **regex-based confirmation** MVP (still RFC 0005).
 - Parallel tasks across **multiple** PTY sessions (future policy).
 - Full **unsupervised** “task complete” detection (MVP may use user **Done** / **Cancel** + timeouts; heuristics may extend this RFC later).
-- **Task panel composer UX** (rich input, `@` file refs, Shift+Enter) — **[RFC 0011](./0011-task-input-rich-references.md)**.
+- **Task panel composer UX** (rich input, `@` file refs, Shift+Enter) — **[RFC 0011](../completed/0011-task-input-rich-references.md)**.
 
 ---
 
@@ -79,7 +82,7 @@ Triggered **after** any of:
 2. Let `Q` be the ordered list of tasks with `status == queued` (FIFO by enqueue order; `enqueuedAt` **SHOULD** break ties).
 3. If `Q` is empty, **stop**.
 4. Pop head `T`. Set `T.status = running`, set `runStartedAt = now`. Persist.
-5. **Refine:** Invoke pattern **`P-REFINE`** (**[RFC 0010](./0010-ai-driver-prompt-patterns.md)**): dedicated prompt builder + JSON `{ lines, rationale }`; input includes **`title`**, **`notes`**, and optional **`references[]`** (RFC 0011) in the user message; use **`complete_with_fallback`** with **`provider_attempt_sequence(effective_llm_provider)`** — **no bypass** that prefers Ollama ahead of oMLX when `auto`/`omlx`.
+5. **Refine:** Invoke pattern **`P-REFINE`** (**[RFC 0010](../completed/0010-ai-driver-prompt-patterns.md)**): dedicated prompt builder + JSON `{ lines, rationale }`; input includes **`title`**, **`notes`**, and optional **`references[]`** (RFC 0011) in the user message; use **`complete_with_fallback`** with **`provider_attempt_sequence(effective_llm_provider)`** — **no bypass** that prefers Ollama ahead of oMLX when `auto`/`omlx`.
 6. **Inject:** Write refined **terminal input** to PTY for session `S`. **Implementation:** resolve `S` by label — prefer **`main`**, else first registered window label (sorted); matches `SessionManager` keys. If PTY was present at dequeue but **disappears before inject**, emit telemetry and **cancel** with reason (`task_runner.rs`).
 7. **Cooperate** with RFC 0005 observation for confirmations until **user** marks `done` / `cancelled` or **timeout** (timeout values: optional env, default TBD in implementation).
 
@@ -87,7 +90,7 @@ Triggered **after** any of:
 
 ## 🧠 Refine step (`P-REFINE`)
 
-Normative pattern definition: **[RFC 0010](./0010-ai-driver-prompt-patterns.md)** § `P-REFINE`. Below is the minimum payload contract (duplicated for runner readability).
+Normative pattern definition: **[RFC 0010](../completed/0010-ai-driver-prompt-patterns.md)** § `P-REFINE`. Below is the minimum payload contract (duplicated for runner readability).
 
 ### Input to the model (minimum)
 

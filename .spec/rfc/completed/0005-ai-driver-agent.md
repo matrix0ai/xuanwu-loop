@@ -1,12 +1,13 @@
 # RFC 0005: AI Driver Agent — Observation, Decisions, Task Queue & Log
 
-- **Status**: Draft
+**Status:** Implemented
 - **Created**: 2026-03-29
 - **Revision**: 0.3 (task pipeline normative detail moved to **RFC 0009**)
 
-> **Pending change (Draft):** RFC 0014 replaces regex auto-confirm while a loop task runs. The text below describes current behavior until then.
 
 ---
+
+> **Closing note (2026-12-31):** While a loop task runs, RFC 0014 replaces the regex auto-confirm. The refine step is removed. The rest applies outside loop tasks.
 
 ## 📖 Summary
 
@@ -18,7 +19,7 @@ A **task manager** feeds the same agent: new tasks enter a **queue**; the runner
 
 **Traceability:** User-visible “what does the app do?” ↔ RFC mapping lives in **`ROADMAP.md`** (section **Function → RFC**). Use that table before adding marketing text here.
 
-**Prompts & agentic patterns:** Each LLM call uses a named pattern (`P-CONFIRM`, `P-REFINE`, …) with a fixed I/O contract — **[RFC 0010 — AI Driver prompt patterns](./0010-ai-driver-prompt-patterns.md)**.
+**Prompts & agentic patterns:** Each LLM call uses a named pattern (`P-CONFIRM`, `P-REFINE`, …) with a fixed I/O contract — **[RFC 0010 — AI Driver prompt patterns](0010-ai-driver-prompt-patterns.md)**.
 
 ---
 
@@ -54,7 +55,7 @@ A **task manager** feeds the same agent: new tasks enter a **queue**; the runner
 
 ## 📋 Task manager & queue
 
-**Normative detail (states, runner algorithm, refine JSON, inject, oMLX-first refine order):** **[RFC 0009 — Task queue, refine, PTY inject](./0009-task-queue-refine-pty.md)**.
+**Normative detail (states, runner algorithm, refine JSON, inject, oMLX-first refine order):** **[RFC 0009 — Task queue, refine, PTY inject](../rejected/0009-task-queue-refine-pty.md)**.
 
 This section only summarizes intent:
 

@@ -3,6 +3,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Terminal } from "./components/Terminal";
 import { MainTabs } from "./components/MainTabs";
+import { PaneSplitter } from "./components/PaneSplitter";
+import { BlockedReason } from "./components/BlockedReason";
+import { loopsLeft, maxLoopsFor } from "./lib/loopsLeft";
+import { usePaneWidth } from "./lib/paneWidth";
 import { closeTab, initialTabs, openTab } from "./lib/mainTabs";
 import { Sidebar } from "./components/Sidebar";
 import { AIDriverLog } from "./components/AIDriverLog";
@@ -42,10 +46,10 @@ interface Task {
   /** RFC 0011 Phase B：显式引用路径（与正文 `@` 同步）。 */
   references?: string[];
   status: "running" | "queued" | "blocked" | "cancelled" | "done";
-  maxTurns?: number;
+  maxLoops?: number;
   /** `<n>m`, `<n>h` or `<n>d` */
   every?: string;
-  turnsUsed?: number;
+  loopsUsed?: number;
   blockedReason?: string;
   source?: string;
   /** A schedule an agent asked for over MCP (RFC 0018). */
@@ -65,6 +69,22 @@ interface WorkspaceSettingsSnapshot {
 }
 
 function App() {
+  const [openTasks, setOpenTasks] = useState<ReadonlySet<string>>(new Set());
+  const toggleTask = (id: string) =>
+    setOpenTasks((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const [deciding, setDeciding] = useState(false);
+  useEffect(() => {
+    const unlisten = getCurrentWebviewWindow().listen<boolean>("loop_deciding", (e) => setDeciding(e.payload));
+    return () => {
+      void unlisten.then((u) => u());
+    };
+  }, []);
+  const [leftWidth, setLeftWidth] = usePaneWidth("left");
+  const [rightWidth, setRightWidth] = usePaneWidth("right");
   const [workspacePath, setWorkspacePath] = useState<string | null>(null);
   const [pendingWorkspacePath, setPendingWorkspacePath] = useState<string | null>(null);
   
@@ -123,7 +143,7 @@ function App() {
       applySettingsSnapshot(snap);
       return snap;
     } catch (e) {
-      console.error("加载工作区设置失败:", e);
+      console.error("Could not load project settings:", e);
       const defaultSnap: WorkspaceSettingsSnapshot = {
         preferredCli: PREFERRED_CLI_AUTO,
         llmProvider: LLM_PROVIDER_AUTO,
@@ -144,7 +164,7 @@ function App() {
       const loadedTasks = JSON.parse(tasksJson);
       setTasks(loadedTasks);
     } catch (e) {
-      console.error("加载工作区数据失败:", e);
+      console.error("Could not load project data:", e);
       setTasks([]);
     }
   };
@@ -184,7 +204,7 @@ function App() {
           const next = JSON.parse(event.payload.tasksJson) as Task[];
           setTasks(next);
         } catch (e) {
-          console.error("workspace_tasks_updated 解析失败:", e);
+          console.error("Bad workspace_tasks_updated:", e);
         }
       }
     );
@@ -207,7 +227,7 @@ function App() {
           setLlmHealth(rows);
         }
       } catch (e) {
-        console.error("ai_driver_llm_health 失败:", e);
+        console.error("ai_driver_llm_health failed:", e);
         if (!cancelled) {
           setLlmHealth([]);
         }
@@ -237,7 +257,7 @@ function App() {
       await openWorkspacePath(path);
     } catch (e) {
       const errMessage = e instanceof Error ? e.message : String(e);
-      setOnboardingError(`无法初始化工作区: ${errMessage}`);
+      setOnboardingError(`Could not set up the project: ${errMessage}`);
       console.error("Failed to initialize workspace settings:", e);
     }
   };
@@ -266,7 +286,7 @@ function App() {
   }
 
   if (isInitializing) {
-    return <div className="onboarding-center"><p>Loading Baize Environment...</p></div>;
+    return <div className="onboarding-center"><p>Loading Xuanwu…</p></div>;
   }
 
   if (!workspacePath) {
@@ -274,7 +294,13 @@ function App() {
   }
 
   return (
-    <div className="layout-container">
+    <div
+      className="layout-container"
+      style={{
+        // The terminal column keeps the rest and may shrink.
+        gridTemplateColumns: `${leftWidth}px 5px minmax(0, 1fr) 5px ${rightWidth}px`,
+      }}
+    >
       {globalSettingsOpen ? (
         <GlobalSettingsPanel
           onClose={() => setGlobalSettingsOpen(false)}
@@ -310,6 +336,8 @@ function App() {
         onOpenDiff={(path) => setTabs((s) => openTab(s, { kind: "diff", path }))}
       />
 
+      <PaneSplitter side="left" width={leftWidth} onResize={setLeftWidth} />
+
       <main className="main-content">
         <div className="terminal-container">
           <MainTabs
@@ -325,32 +353,47 @@ function App() {
             />
           </MainTabs>
 
-          <section className="ai-log-viewport">
-            <header className="sub-header">AI Driver (Reasoning Stream)</header>
-            <div className="ai-log-inner">
-              <AIDriverLog />
-            </div>
-          </section>
+          <AIDriverLog />
 
           <footer className="ai-driver-status">
-            <span>AI Driver: Active</span>
+            <span role="status" className={deciding ? "loop-state deciding" : "loop-state"}>
+              {deciding ? "Deciding…" : tasks.some((t) => t.status === "running") ? "Watching" : "Idle"}
+            </span>
             <span title={llmHealth.map((h) => `${h.provider}: ${h.detail}`).join("\n")}>
-              本地 LLM: {formatLlmStatusLine(llmHealth)}
-              {` · 策略: ${
+              Local model: {formatLlmStatusLine(llmHealth)}
+              {` · using ${
                 effectiveLlmProvider === LLM_PROVIDER_AUTO
-                  ? "自动（oMLX → Ollama）"
+                  ? "oMLX, then Ollama"
                   : effectiveLlmProvider
               }`}
-              {llmEnvOverrideActive ? " [ENV 覆盖]" : ""}
+              {llmEnvOverrideActive ? " [env override]" : ""}
             </span>
           </footer>
         </div>
       </main>
 
+      <PaneSplitter side="right" width={rightWidth} onResize={setRightWidth} />
+
       <aside className="task-panel">
         <div className="section-header">Tasks</div>
         <div className="task-list">
-          {tasks.map((task) => (
+          {tasks.map((task) => {
+            const finished = task.status === "done" || task.status === "cancelled";
+            if (finished && !openTasks.has(task.id) && !task.everyPending) {
+              return (
+                <button
+                  key={task.id}
+                  type="button"
+                  className={`task-row ${task.status}`}
+                  aria-expanded={false}
+                  onClick={() => toggleTask(task.id)}
+                >
+                  <span className="task-row-title">{task.title}</span>
+                  <span className="task-status-badge">{task.status}</span>
+                </button>
+              );
+            }
+            return (
             <div key={task.id} className={`task-card ${task.status}`}>
               <div className="task-card-header">
                 <input
@@ -371,14 +414,16 @@ function App() {
                     );
                   }}
                   disabled={task.status === "done"}
-                  aria-label="任务标题"
+                  aria-label="Task title"
                 />
-                <span className="task-status-badge">{task.status}</span>
+                <span className={`task-status-badge${deciding && task.status === "running" ? " deciding" : ""}`}>
+                  {deciding && task.status === "running" ? "deciding" : task.status}
+                </span>
               </div>
               <textarea
                 className="task-notes-input"
                 value={task.notes ?? ""}
-                placeholder="备注（供 P-REFINE 使用）；可用 @path 列入引用"
+                placeholder="Notes. @path adds a file reference."
                 onChange={(e) => {
                   const notes = e.target.value;
                   setTasks((prev) =>
@@ -397,7 +442,7 @@ function App() {
                 rows={2}
               />
               {task.references && task.references.length > 0 ? (
-                <div className="task-refs" title="持久化至 task.json，并入 P-REFINE">
+                <div className="task-refs" title="Saved with the task">
                   <span className="task-refs-label">references</span>
                   {task.references.map((r) => (
                     <code key={r} className="task-ref-chip">
@@ -434,18 +479,20 @@ function App() {
               <div className="task-loop">
                 {task.source === "mcp" ? <span title="Added by an agent over MCP">MCP</span> : null}
                 <label>
-                  turns {task.turnsUsed ?? 0}/
+                  Loop
                   <input
                     type="number"
                     min={1}
-                    value={task.maxTurns ?? 10}
+                    value={loopsLeft(task) ?? ""}
+                    placeholder="∞"
                     onChange={(e) => {
-                      const maxTurns = Math.max(1, Math.floor(Number(e.target.value)) || 1);
+                      const maxLoops = maxLoopsFor(task, Math.max(1, Math.floor(Number(e.target.value)) || 1));
                       setTasks((prev) =>
-                        prev.map((t) => (t.id === task.id ? { ...t, maxTurns } : t))
+                        prev.map((t) => (t.id === task.id ? { ...t, maxLoops } : t))
                       );
                     }}
                   />
+                  left <span title="Loops started">· {task.loopsUsed ?? 0} run</span>
                 </label>
                 <label>
                   every
@@ -463,13 +510,18 @@ function App() {
                 </label>
               </div>
               {task.status === "blocked" ? (
-                <p className="task-blocked">{task.blockedReason}</p>
+                <BlockedReason text={task.blockedReason ?? ""} />
               ) : null}
               <div className="task-card-footer">
+                {finished && (
+                  <button type="button" className="task-action-btn" onClick={() => toggleTask(task.id)}>
+                    Collapse
+                  </button>
+                )}
                 {task.status === "blocked" && (
                   <button
                     type="button"
-                    className="task-action-btn"
+                    className="task-action-btn primary"
                     onClick={() => {
                       if (!workspacePath) return;
                       void invoke("task_continue", {
@@ -488,7 +540,7 @@ function App() {
                       if (!workspacePath) return;
                       void invoke("task_mark_done", {
                         input: { cwd: workspacePath, taskId: task.id },
-                      }).catch((e) => console.error("task_mark_done 失败:", e));
+                      }).catch((e) => console.error("task_mark_done failed:", e));
                     }}
                   >
                     Done
@@ -503,7 +555,7 @@ function App() {
                       void invoke("task_mark_cancelled", {
                         input: { cwd: workspacePath, taskId: task.id },
                       }).catch((e) =>
-                        console.error("task_mark_cancelled 失败:", e)
+                        console.error("task_mark_cancelled failed:", e)
                       );
                     }}
                   >
@@ -538,7 +590,8 @@ function App() {
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
         <TaskComposer
           workspacePath={workspacePath}

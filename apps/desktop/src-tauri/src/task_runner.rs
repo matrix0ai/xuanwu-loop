@@ -37,6 +37,7 @@ pub fn log<R: Runtime>(app: &AppHandle<R>, cwd: &str, task_id: &str, action: &st
             auto_replied: None,
             task_id: Some(task_id.to_string()),
             phase: Some("loop".to_string()),
+            at: None,
         },
     );
 }

@@ -1,4 +1,4 @@
-//! RFC 0013: `.xuanwu/task.json`, the turn limit, the schedule and task states.
+//! RFC 0013: `.xuanwu/task.json`, loops (how many runs), the schedule and task states.
 
 use std::path::{Path, PathBuf};
 
@@ -10,7 +10,7 @@ pub const RUNNING: &str = "running";
 pub const BLOCKED: &str = "blocked";
 pub const DONE: &str = "done";
 pub const CANCELLED: &str = "cancelled";
-pub const DEFAULT_MAX_TURNS: u32 = 10;
+pub const DEFAULT_MAX_LOOPS: u32 = 1;
 
 fn queued() -> String {
     QUEUED.to_string()
@@ -35,14 +35,17 @@ pub struct TaskRecord {
     pub enqueued_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_started_at: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_turns: Option<u32>,
+    #[serde(default, alias = "maxTurns", skip_serializing_if = "Option::is_none")]
+    pub max_loops: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub every: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_run_at: Option<String>,
+    #[serde(default, alias = "turnsUsed", skip_serializing_if = "is_zero")]
+    pub loops_used: u32,
+    /// Inputs sent to the CLI in the current run.
     #[serde(default, skip_serializing_if = "is_zero")]
-    pub turns_used: u32,
+    pub inputs_sent: u32,
     /// The Xuanwu agent's notes (RFC 0014).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub memory: String,
@@ -61,8 +64,8 @@ struct TaskFile {
 }
 
 impl TaskRecord {
-    pub fn max_turns(&self) -> u32 {
-        self.max_turns.unwrap_or(DEFAULT_MAX_TURNS)
+    pub fn max_loops(&self) -> u32 {
+        self.max_loops.unwrap_or(DEFAULT_MAX_LOOPS)
     }
 
     fn is_due(&self, now: DateTime<Utc>) -> bool {
@@ -78,17 +81,22 @@ impl TaskRecord {
         }
     }
 
-    /// Begin a new run. The first injection is turn one; `memory` is kept.
+    /// Begin a new run, which is one loop; `memory` is kept.
     pub fn start(&mut self, now: DateTime<Utc>) {
         self.status = RUNNING.to_string();
         self.run_started_at = Some(now.to_rfc3339());
         self.last_run_at = Some(now.to_rfc3339());
-        self.turns_used = 1;
+        self.loops_used += 1;
+        self.inputs_sent = 1;
         self.blocked_reason = None;
     }
 
     pub fn finish(&mut self) {
-        let repeats = self.every.as_deref().and_then(parse_every).is_some();
+        // A schedule without a loop count repeats for ever.
+        let repeats = match self.max_loops {
+            Some(loops) => self.loops_used < loops,
+            None => self.every.as_deref().and_then(parse_every).is_some(),
+        };
         self.status = if repeats { QUEUED } else { DONE }.to_string();
     }
 
@@ -97,13 +105,10 @@ impl TaskRecord {
         self.blocked_reason = Some(reason.into());
     }
 
-    /// The user's Continue: the turn count and memory stay.
+    /// The user's Continue: the same run goes on.
     pub fn resume(&mut self) -> Result<(), String> {
         if self.status != BLOCKED {
             return Err("only a blocked task can continue".to_string());
-        }
-        if self.turns_used >= self.max_turns() {
-            return Err(format!("all {} turns used: raise maxTurns first", self.max_turns()));
         }
         self.status = RUNNING.to_string();
         self.blocked_reason = None;
@@ -212,7 +217,8 @@ pub fn merge_ui(disk: &[TaskRecord], mut ui: Vec<TaskRecord>) -> Vec<TaskRecord>
             task.status = old.status.clone();
             task.run_started_at = old.run_started_at.clone();
             task.last_run_at = old.last_run_at.clone();
-            task.turns_used = old.turns_used;
+            task.loops_used = old.loops_used;
+            task.inputs_sent = old.inputs_sent;
             task.memory = old.memory.clone();
             task.blocked_reason = old.blocked_reason.clone();
         }
@@ -260,11 +266,21 @@ mod tests {
         tasks[0].start(Utc::now());
         tasks[0].block("needs you");
         assert_eq!(next_due(&tasks, Utc::now()), None);
-        tasks[0].turns_used = tasks[0].max_turns();
-        assert!(tasks[0].resume().is_err());
-        tasks[0].max_turns = Some(20);
         tasks[0].resume().unwrap();
-        assert_eq!((tasks[0].status.as_str(), tasks[0].turns_used), (RUNNING, 10));
+        assert_eq!((tasks[0].status.as_str(), tasks[0].loops_used), (RUNNING, 1));
+    }
+
+    #[test]
+    fn a_task_runs_once_per_loop() {
+        let mut t = task("a");
+        t.max_loops = Some(3);
+        let mut tasks = vec![t];
+        for _ in 0..3 {
+            assert_eq!(next_due(&tasks, Utc::now()), Some(0));
+            tasks[0].start(Utc::now());
+            tasks[0].finish();
+        }
+        assert_eq!((tasks[0].status.as_str(), tasks[0].loops_used), (DONE, 3));
     }
 
     #[test]

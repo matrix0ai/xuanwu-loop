@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { toWorkspaceRelativePath } from "../lib/workspaceRelativePath";
 import { porcelainPath } from "../lib/mainTabs";
+import { XuanwuMark } from "./XuanwuMark";
 
 interface FileInfo {
   name: string;
@@ -129,7 +130,7 @@ function TreeNode({
         </span>
 
         {/* icon */}
-        <span className="tree-icon" style={{ color: item.isDir ? "#fbbf24" : undefined }}>
+        <span className="tree-icon" style={{ color: item.isDir ? "var(--accent-gold)" : undefined }}>
           {item.isDir
             ? expanded ? <IconFolderOpen /> : <IconFolder />
             : <IconFile name={item.name} />}
@@ -213,7 +214,7 @@ export function Sidebar({
       {/* ── Workspace header ── */}
       <div className="sb-workspace">
         <div className="sb-ws-title">
-          <span className="sb-ws-dot" />
+          <XuanwuMark size={20} />
           <span className="sb-ws-name">{basename}</span>
           <button className="sb-icon-btn" onClick={refreshFiles} title="Refresh files">
             <IconRefresh />
@@ -225,7 +226,7 @@ export function Sidebar({
       {/* ── Explorer ── */}
       <div className="sb-section sb-explorer">
         <div className="sb-section-label">
-          <span className="sb-section-title">EXPLORER</span>
+          <span className="sb-section-title">Explorer</span>
         </div>
         <div className="sb-tree-wrap">
           {loading
@@ -247,7 +248,7 @@ export function Sidebar({
       {git && (
         <div className="sb-section sb-git">
           <div className="sb-section-label">
-            <span className="sb-section-title">SOURCE CONTROL</span>
+            <span className="sb-section-title">Source control</span>
             <span className="sb-branch">⎇ {git.branch}</span>
           </div>
           <div className="sb-git-list">
@@ -278,18 +279,14 @@ export function Sidebar({
         <div className="sb-footer-actions">
           <button
             type="button"
-            className="sb-global-btn"
-            title="在应用内编辑 ~/.xuanwu/settings.toml 中的 LLM 端点"
+            className="sb-footer-btn"
+            title="Endpoints and theme, ~/.xuanwu/settings.toml"
             onClick={onOpenGlobalSettings}
           >
-            全局配置
+            Settings
           </button>
-          <button type="button" className="sb-settings-btn" onClick={onOpenSettings}>
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
-              <path d="M8 5a3 3 0 100 6A3 3 0 008 5zm0 1.5a1.5 1.5 0 110 3 1.5 1.5 0 010-3z"/>
-              <path d="M8 1a7 7 0 100 14A7 7 0 008 1zM2.12 8a5.88 5.88 0 0111.76 0 5.88 5.88 0 01-11.76 0z" opacity="0.5"/>
-            </svg>
-            工作区
+          <button type="button" className="sb-footer-btn" title="This project's settings" onClick={onOpenSettings}>
+            Project
           </button>
         </div>
         <div className="sb-env-row">

@@ -1,6 +1,6 @@
 # RFC 0015: tmux sessions and libghostty-vt screen state (child of 0012)
 
-**Status:** Approved
+**Status:** Implemented
 
 **Parent:** [0012](0012-loop-manager.md)
 
@@ -27,6 +27,16 @@ Session: `tmux -L xuanwu new-session -A -s <workspace-hash>-<cli>`, started with
 Screen read: the bytes of the attach client go to xterm.js and also into a headless libghostty-vt terminal of the same size. Its visible grid is the current screen. Older lines come from `tmux capture-pane -p -J -S -200`, because the attach client draws on the alternate screen and carries no history. Input: `load-buffer` plus `paste-buffer -p` for text, `send-keys` for Enter and single keys. The runner no longer writes to the PTY directly.
 
 Rendering: unchanged, xterm.js shows the attach client.
+
+Terminal behaviour matches a regular terminal:
+
+| Input or output | Behaviour |
+| :--- | :--- |
+| Shift+Enter | Sends `ESC CR`, which agent CLIs read as a new line, not submit |
+| Wheel | Scrolls tmux history (`mouse on`) |
+| Drag select | Copies to the system clipboard on release (`copy-command pbcopy` on macOS) |
+| Option+drag, then Cmd+C | Selects and copies in xterm.js |
+| UTF-8 | The client runs with `tmux -u`; a character split across two PTY reads is kept whole |
 
 Dependency: a Rust binding for libghostty-vt, built with Zig. Bindings pin different Zig versions (0.15 to 0.17), and the library API is still changing, so pin the binding and Zig versions, and add Zig to CI. The binding sits behind `screen.rs` so it can be replaced.
 

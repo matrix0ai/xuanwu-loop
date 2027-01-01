@@ -1,6 +1,6 @@
 # RFC 0016: Project window layout
 
-**Status:** Approved
+**Status:** Implemented
 
 ## Summary
 
@@ -28,6 +28,14 @@ The terminal stays mounted while another tab is shown, so its state and size are
 
 The task list stays in the right panel and the decision log stays under the main area.
 
+The left and right panes are resized with splitters: drag, arrow keys, or double click to reset. Widths stay within limits and are kept across launches. The terminal column takes the rest and refits.
+
+The decision log is resized with a horizontal splitter, can be collapsed to its title bar, shows the time of each entry and follows the newest one. Height and collapsed state are kept.
+
+A finished task card collapses to its title and state, and opens on click. A blocked reason shows four lines and can be expanded.
+
+The left pane keeps tree, git status and settings, with one button style and aligned spacing. Interface text is English; project, task and terminal content is shown as written.
+
 File and diff views use Monaco, already a dependency, read-only. Paths are resolved inside the project root only.
 
 ### Task 1
@@ -37,6 +45,8 @@ File and diff views use Monaco, already a dependency, read-only. Paths are resol
 ### Task 2
 
 New Rust commands to read a file and a file's HEAD version, rejecting paths outside the root. `FileView.tsx`, `DiffView.tsx`. Test the path check.
+
+The task card's Loop field counts down: it shows the runs left, the run in progress included, and editing it sets how many are left.
 
 ## Acceptance
 

@@ -1,10 +1,12 @@
 # RFC 0002: Claude CLI (claude-code) Engineering Specification
 
-- **Status**: Draft
+**Status:** Superseded
 - **Created**: 2026-03-29
 - **Revision**: 0.3 (Cross-ref split: 0005 / 0006 / 0004)
 
 ---
+
+> **Closing note (2026-12-31):** Superseded by 0014. The Xuanwu agent reads the screen and decides; the context injection and approval table here were not built as written.
 
 ## 📖 Summary
 

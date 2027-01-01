@@ -25,6 +25,9 @@ pub struct GlobalSettings {
     /// 默认 Ollama 模型名；未设则 `/api/tags` 取第一个。
     #[serde(default)]
     pub ollama_model: Option<String>,
+    /// RFC 0019: `xuanwu` (default) or `midnight`.
+    #[serde(default)]
+    pub theme: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -44,6 +47,8 @@ pub struct SaveGlobalSettingsInput {
     pub ollama_api_key: Option<String>,
     #[serde(default)]
     pub ollama_model: Option<String>,
+    #[serde(default)]
+    pub theme: Option<String>,
 }
 
 pub fn settings_path() -> Result<PathBuf, String> {
@@ -163,6 +168,13 @@ pub fn merge_into(base: GlobalSettings, input: &SaveGlobalSettingsInput) -> Glob
             Some(m.trim().to_string())
         };
     }
+    if let Some(ref t) = input.theme {
+        out.theme = if t.trim().is_empty() {
+            None
+        } else {
+            Some(t.trim().to_string())
+        };
+    }
     out
 }
 
@@ -180,6 +192,7 @@ mod tests {
             ollama_url: Some("http://ollama".into()),
             ollama_api_key: None,
             ollama_model: None,
+            theme: None,
         };
         let input = SaveGlobalSettingsInput {
             last_workspace: None,
@@ -189,6 +202,7 @@ mod tests {
             ollama_url: None,
             ollama_api_key: None,
             ollama_model: Some("phi3".into()),
+            theme: None,
         };
         let m = merge_into(base, &input);
         assert_eq!(m.last_workspace, Some("/a".into()));
@@ -218,6 +232,7 @@ mod tests {
             ollama_url: Some("http://o".into()),
             ollama_api_key: Some("ok".into()),
             ollama_model: Some("m2".into()),
+            theme: None,
         };
         let input = SaveGlobalSettingsInput {
             last_workspace: None,
@@ -227,6 +242,7 @@ mod tests {
             ollama_url: Some("".into()),
             ollama_api_key: Some("".into()),
             ollama_model: Some("".into()),
+            theme: None,
         };
         let m = merge_into(base, &input);
         assert_eq!(m.last_workspace, Some("/a".into()));

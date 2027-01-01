@@ -1,6 +1,6 @@
 # RFC 0008: In-App Global Settings UI
 
-- **Status**: Draft
+**Status:** Implemented
 - **Created**: 2026-03-29
 - **Revision**: 0.1
 
@@ -23,6 +23,12 @@ The **primary** user flow does not rely on spawning the system default applicati
 - **With workspace**: Sidebar **全局配置** opens the same panel; **工作区** settings still embed the same LLM fields via `GlobalLlmSettingsFields` to avoid duplicate logic.
 - **Shell**: Modal uses **Radix UI** primitives (`@radix-ui/react-dialog`, `tabs`, `label`) + shared `globalSettingsDialog.css` (focus rings, tab underline, scroll region, footer); avoids hand-rolled overlay/focus trap only.
 - **Environment variables** remain documented in-panel; runtime precedence unchanged (see RFC 0006).
+
+---
+
+## Layout (revision 0.2)
+
+Global and workspace settings use one dialog shell with fixed header and footer. Fields are grouped by backend with one label column and full-width inputs. The environment-variable override is shown on the field it overrides, only when that variable is set, instead of one block listing every variable. API keys are masked. The theme choice (RFC 0019) is the first field of the global form. Interface text is English.
 
 ---
 

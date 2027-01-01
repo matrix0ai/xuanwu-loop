@@ -48,7 +48,8 @@ static RING: LazyLock<Mutex<VecDeque<AIDriverMsg>>> =
     LazyLock::new(|| Mutex::new(VecDeque::with_capacity(MAX_ENTRIES)));
 
 /// 写入缓冲并广播到前端（与历史 `emit("ai_driver_msg", …)` 行为一致）。
-pub fn record_and_emit<R: Runtime>(app: &AppHandle<R>, msg: AIDriverMsg) {
+pub fn record_and_emit<R: Runtime>(app: &AppHandle<R>, mut msg: AIDriverMsg) {
+    msg.at = Some(chrono::Utc::now().timestamp_millis());
     if let Ok(mut q) = RING.lock() {
         q.push_back(msg.clone());
         while q.len() > MAX_ENTRIES {
@@ -91,6 +92,7 @@ fn recent_digest_filters_session_and_caps_lines() {
             auto_replied: None,
             task_id: None,
             phase: None,
+            at: None,
         };
         record(&m);
     }
@@ -102,6 +104,7 @@ fn recent_digest_filters_session_and_caps_lines() {
         auto_replied: None,
         task_id: None,
         phase: None,
+        at: None,
     };
     record(&m_other);
     let d = recent_digest_for_session(SID_A, 3);
@@ -124,6 +127,7 @@ fn ring_truncates_over_max() {
             auto_replied: None,
             task_id: None,
             phase: None,
+            at: None,
         };
         record(&m);
     }

@@ -2,7 +2,7 @@
 //!
 //! 优先级：进程环境变量 > `~/.xuanwu/settings.toml`（`global_settings`：`omlx_*` / `ollama_*`）> 内置默认。
 //!
-//! **Prompt 契约：** 各次 `complete_*` 调用应对应具名模式（如 `P-CONFIRM`）——见仓库 **`docs/rfc/0010-ai-driver-prompt-patterns.md`**；禁止在同一次调用内混用多种模式的 JSON schema。
+//! **Prompt 契约：** 各次 `complete_*` 调用应对应具名模式（如 `P-CONFIRM`）——见仓库 **`.spec/rfc/completed/0010-ai-driver-prompt-patterns.md`**；禁止在同一次调用内混用多种模式的 JSON schema。
 
 use serde::{Deserialize, Serialize};
 use std::env;
@@ -62,10 +62,6 @@ struct OllamaModelTag {
     name: String,
 }
 
-/// oMLX / OpenAI 兼容 refine 温度（RFC 0010：低温度）。
-const REFINE_TEMP_OMLX: f32 = 0.15;
-/// Ollama refine 温度。
-const REFINE_TEMP_OLLAMA: f32 = 0.2;
 /// `P-MONITOR`：仅状态估计，略低于 refine 亦可（RFC 0010：低温度）。
 const MONITOR_TEMP_OMLX: f32 = 0.12;
 const MONITOR_TEMP_OLLAMA: f32 = 0.15;
@@ -148,13 +144,6 @@ pub struct DriverDecisionJson {
     pub reason: String,
 }
 
-/// `P-REFINE` 模型输出（RFC 0009 / 0010）。
-#[derive(Debug, Deserialize)]
-pub struct RefineJson {
-    pub lines: Vec<String>,
-    pub rationale: String,
-}
-
 /// `P-MONITOR` v1 模型输出（RFC 0010）。
 #[derive(Debug, Deserialize)]
 pub struct MonitorJson {
@@ -172,14 +161,6 @@ pub struct MonitorOutcome {
     pub backend: Option<String>,
     /// 解析成功时为 `idle` / `blocked` / `streaming` / `unknown`。
     pub phase: Option<String>,
-}
-
-/// 成功精炼后的可注入行与元数据。
-#[derive(Debug, Clone)]
-pub struct TaskRefineOutcome {
-    pub lines: Vec<String>,
-    pub rationale: String,
-    pub backend: String,
 }
 
 fn http_client() -> Result<reqwest::Client, String> {
@@ -517,49 +498,6 @@ pub async fn complete_with_fallback(
     ))
 }
 
-/// `P-REFINE`：按 RFC 0006 顺序尝试后端，低温度（RFC 0010）。
-pub async fn complete_refine_with_fallback(
-    provider_order: &[&str],
-    user_prompt: &str,
-) -> Result<(String, String), String> {
-    let client = http_client()?;
-    let mut last_err = String::new();
-    for p in provider_order {
-        let r = match *p {
-            PROVIDER_OLLAMA => {
-                let base = ollama_base();
-                ollama_chat_with_options(
-                    &client,
-                    &base,
-                    user_prompt,
-                    Some(OllamaOptions {
-                        temperature: REFINE_TEMP_OLLAMA,
-                    }),
-                )
-                .await
-            }
-            PROVIDER_OMLX => {
-                let base = omlx_base();
-                omlx_chat_with_temperature(
-                    &client,
-                    &base,
-                    user_prompt,
-                    REFINE_TEMP_OMLX,
-                )
-                .await
-            }
-            _ => Err(format!("未知 LLM 后端: {p}")),
-        };
-        match r {
-            Ok(text) => return Ok((p.to_string(), text)),
-            Err(e) => last_err = e,
-        }
-    }
-    Err(format!(
-        "所有本地 LLM 后端均失败；最后错误: {last_err}"
-    ))
-}
-
 /// `P-MONITOR`：按 RFC 0006 顺序尝试后端，低温度（RFC 0010）。
 pub async fn complete_monitor_with_fallback(
     provider_order: &[&str],
@@ -601,46 +539,6 @@ pub async fn complete_monitor_with_fallback(
     Err(format!(
         "所有本地 LLM 后端均失败；最后错误: {last_err}"
     ))
-}
-
-/// `P-REFINE` 用户消息装配（与 `build_decision_prompt` 分离，禁止混用 schema）。
-/// `references`：RFC 0011 Phase B，工作区相对 POSIX 路径；空则省略该段。
-pub fn build_refine_prompt(
-    title: &str,
-    notes: &str,
-    workspace_path: &str,
-    references: &[String],
-) -> String {
-    let notes_block = if notes.trim().is_empty() {
-        String::new()
-    } else {
-        format!("\nAdditional notes:\n{}\n", notes.trim())
-    };
-    let refs_block = if references.is_empty() {
-        String::new()
-    } else {
-        let bullets: String = references
-            .iter()
-            .map(|r| format!("- {}\n", r.trim()))
-            .collect();
-        format!(
-            "\nReferenced files (workspace-relative paths; bias commands and rationale toward these):\n{bullets}"
-        )
-    };
-    format!(
-        r#"You translate a high-level task into concrete terminal input lines for a developer workspace.
-Reply with ONLY one JSON object (no markdown fences). Keys: "lines" (array of strings; each non-empty string is one logical line to send to the terminal), "rationale" (short string).
-Prefer safe, read-only commands when the task is ambiguous; destructive steps only if the task clearly requires them.
-Workspace path (context only): {workspace_path}
-Task title: {title}{notes_block}{refs_block}"#
-    )
-}
-
-/// 解析 `P-REFINE` JSON（允许与 `parse_decision_json` 相同的前后杂讯）。
-pub fn parse_refine_json(raw: &str) -> Result<RefineJson, String> {
-    let t = raw.trim();
-    let json_slice = extract_json_object(t).ok_or_else(|| "无法在模型输出中定位 JSON 对象".to_string())?;
-    serde_json::from_str::<RefineJson>(json_slice).map_err(|e| format!("解析 refine JSON 失败: {e}"))
 }
 
 /// `P-MONITOR` 用户消息装配（与 `P-CONFIRM` / `P-REFINE` 分离）。
@@ -697,43 +595,6 @@ pub fn parse_monitor_json(raw: &str) -> Result<MonitorJson, String> {
         serde_json::from_str(json_slice).map_err(|e| format!("解析 monitor JSON 失败: {e}"))?;
     validate_monitor_json(&j)?;
     Ok(j)
-}
-
-/// 队列任务精炼：成功则返回可注入行；失败返回错误字符串（含 LLM 不可用或解析失败）。
-pub async fn run_task_refine(
-    effective_llm_provider: &str,
-    title: &str,
-    notes: &str,
-    workspace_path: &str,
-    references: &[String],
-) -> Result<TaskRefineOutcome, String> {
-    let order = provider_attempt_sequence(effective_llm_provider);
-    let order_refs: Vec<&str> = order.iter().copied().collect();
-    let prompt = build_refine_prompt(title, notes, workspace_path, references);
-    match complete_refine_with_fallback(&order_refs, &prompt).await {
-        Ok((backend, raw)) => match parse_refine_json(&raw) {
-            Ok(j) => {
-                let lines: Vec<String> = j
-                    .lines
-                    .into_iter()
-                    .filter(|s| !s.trim().is_empty())
-                    .collect();
-                if lines.is_empty() {
-                    return Err(format!(
-                        "refine 返回的 lines 全为空；原始: {}",
-                        preview(&raw, 200)
-                    ));
-                }
-                Ok(TaskRefineOutcome {
-                    lines,
-                    rationale: j.rationale,
-                    backend,
-                })
-            }
-            Err(e) => Err(e),
-        },
-        Err(e) => Err(e),
-    }
 }
 
 /// `P-MONITOR`：仅状态估计，不向 PTY 注入（RFC 0010）。
@@ -956,21 +817,6 @@ mod tests {
     }
 
     #[test]
-    fn parses_refine_json_plain() {
-        let raw = r#"{"lines":["git status","ls"],"rationale":"probe"}"#;
-        let j = parse_refine_json(raw).unwrap();
-        assert_eq!(j.lines.len(), 2);
-        assert!(j.rationale.contains("probe"));
-    }
-
-    #[test]
-    fn parses_refine_fenced() {
-        let raw = "```json\n{\"lines\":[\"echo hi\"],\"rationale\":\"test\"}\n```";
-        let j = parse_refine_json(raw).unwrap();
-        assert_eq!(j.lines, vec!["echo hi"]);
-    }
-
-    #[test]
     fn parses_monitor_plain() {
         let raw = r#"{"schema_version":1,"phase":"idle","hint":"prompt","confidence":0.7}"#;
         let j = parse_monitor_json(raw).unwrap();
@@ -1013,19 +859,4 @@ mod tests {
         assert!(!p.contains("Recent AI Driver log lines"));
     }
 
-    #[test]
-    fn build_refine_prompt_omits_refs_when_empty() {
-        let p = build_refine_prompt("t", "n", "/w", &[]);
-        assert!(!p.contains("Referenced files"));
-        assert!(p.contains("Task title: t"));
-    }
-
-    #[test]
-    fn build_refine_prompt_includes_references() {
-        let refs = vec!["apps/desktop/src/App.tsx".to_string(), "docs/rfc/0009.md".to_string()];
-        let p = build_refine_prompt("fix ui", "notes", "/proj", &refs);
-        assert!(p.contains("Referenced files"));
-        assert!(p.contains("apps/desktop/src/App.tsx"));
-        assert!(p.contains("docs/rfc/0009.md"));
-    }
 }

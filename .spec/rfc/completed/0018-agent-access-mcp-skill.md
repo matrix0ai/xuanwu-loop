@@ -1,6 +1,6 @@
 # RFC 0018: Agent access through MCP and skill
 
-**Status:** Approved
+**Status:** Implemented
 
 ## Summary
 
@@ -25,8 +25,8 @@ Extend `packages/mcp` and the localhost bridge (`mcp_http.rs`). The bridge start
 | Tool | Effect |
 | :--- | :--- |
 | `list_projects` | Known repos with state (RFC 0017). |
-| `list_tasks` | Tasks of one repo with status, turns, schedule and blocked reason. |
-| `add_task` | Append a `queued` task to the repo's `task.json` (RFC 0013): title, notes, `maxTurns`, `every`. It runs as soon as the queue is free; the project window opens if closed. |
+| `list_tasks` | Tasks of one repo with status, loops, schedule and blocked reason. |
+| `add_task` | Append a `queued` task to the repo's `task.json` (RFC 0013): title, notes, `maxLoops`, `every`. It runs as soon as the queue is free; the project window opens if closed. |
 | `cancel_task` | Cancel a queued or running task. |
 | `get_task_log` | Xuanwu agent decisions for a task. |
 

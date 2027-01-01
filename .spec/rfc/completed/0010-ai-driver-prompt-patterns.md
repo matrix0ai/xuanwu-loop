@@ -1,12 +1,14 @@
 # RFC 0010: AI Driver — Prompt Contracts & Agentic Patterns
 
-- **Status**: Draft
+**Status:** Implemented
 - **Created**: 2026-03-29
 - **Revision**: 0.4 (`P-REFINE` + `references[]` context)
 
-> **Pending change (Draft):** RFC 0014 adds the condense and decide prompt patterns. The text below describes current behavior until then.
+> **Changed by RFC 0014:** `P-REFINE` is no longer used, and there is no condense prompt: history is deduplicated in code. The decide prompt lives in `crates/loop-decider`.
 
 ---
+
+> **Closing note (2026-12-31):** `P-REFINE` is removed (RFC 0014). `P-CONFIRM` and `P-MONITOR` still apply.
 
 ## 📖 Summary
 

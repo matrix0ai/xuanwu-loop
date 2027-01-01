@@ -21,7 +21,7 @@ Write a task that survives unattended:
 - `notes` says how to tell it is finished (a command that must pass, a file that must exist) and what
   must not be touched.
 - Do not ask for deletion, pushing, publishing or installs. The loop will block on them.
-- Raise `maxTurns` above 10 only for work with many menus or checks.
+- `maxLoops` (Loop) is how many times the task runs, default 1. Raise it for work worth repeating.
 - `every` needs the user's confirmation in the app. Tell the user.
 
 ## Check progress

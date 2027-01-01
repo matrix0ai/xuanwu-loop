@@ -94,7 +94,7 @@ struct NewTask {
     title: String,
     #[serde(default)]
     notes: String,
-    max_turns: Option<u32>,
+    max_loops: Option<u32>,
     every: Option<String>,
 }
 
@@ -127,7 +127,7 @@ async fn add_task(
         notes: new.notes,
         status: task_file::QUEUED.to_string(),
         enqueued_at: Some(chrono::Utc::now().to_rfc3339()),
-        max_turns: new.max_turns.map(|n| n.max(1)),
+        max_loops: new.max_loops.map(|n| n.max(1)),
         source: Some("mcp".to_string()),
         // A schedule waits for the user's confirmation in the app.
         every_pending: new.every,

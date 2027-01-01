@@ -8,7 +8,7 @@ import {
 
 describe("formatLlmStatusLine", () => {
   it("空列表返回占位文案", () => {
-    expect(formatLlmStatusLine([])).toBe("未探测");
+    expect(formatLlmStatusLine([])).toBe("not checked");
   });
 
   it("格式化两类后端状态", () => {
@@ -16,6 +16,6 @@ describe("formatLlmStatusLine", () => {
       { provider: LLM_BACKEND_OMLX, reachable: true, detail: "ok" },
       { provider: LLM_BACKEND_OLLAMA, reachable: false, detail: "down" },
     ];
-    expect(formatLlmStatusLine(entries)).toBe("oMLX: 在线 · Ollama: 离线");
+    expect(formatLlmStatusLine(entries)).toBe("oMLX: online · Ollama: offline");
   });
 });

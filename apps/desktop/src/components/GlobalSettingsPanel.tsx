@@ -13,15 +13,8 @@ import {
   CMD_GET_GLOBAL_SETTINGS_RAW,
   CMD_SAVE_GLOBAL_SETTINGS_RAW,
 } from "../lib/globalSettingsIpc";
-import {
-  XUANWU_OLLAMA_API_KEY_ENV,
-  XUANWU_OLLAMA_MODEL_ENV,
-  XUANWU_OLLAMA_URL_ENV,
-  XUANWU_OMLX_API_KEY_ENV,
-  XUANWU_OMLX_MODEL_ENV,
-  XUANWU_OMLX_URL_ENV,
-} from "../lib/xuanwuEnv";
 import { GlobalLlmSettingsFields } from "./GlobalLlmSettingsFields";
+import { normalizeTheme, publishTheme, THEMES, type ThemeName } from "../lib/theme";
 
 const GLOBAL_SETTINGS_PATH_LABEL = "~/.xuanwu/settings.toml";
 
@@ -33,16 +26,18 @@ const GlobalSettingsMonacoEditor = lazy(() => import("./GlobalSettingsMonacoEdit
 
 export interface GlobalSettingsPanelProps {
   onClose: () => void;
-  /** 保存成功后回调（例如父级刷新生效配置）。 */
+  /** Called after a successful save. */
   onSaved?: () => void;
 }
 
 /**
- * 应用内编辑全局配置：Radix Dialog + Tabs；表单合并写入或 Monaco 整文件保存。
+ * Global settings: a form that merges into the file, or the whole file in Monaco.
  */
 export function GlobalSettingsPanel({ onClose, onSaved }: GlobalSettingsPanelProps) {
   const [tab, setTab] = useState<SettingsTab>(TAB_FORM);
   const [globalLlm, setGlobalLlm] = useState<GlobalLlmFormState>(emptyGlobalLlmForm);
+  const [theme, setThemeChoice] = useState<ThemeName>("xuanwu");
+  const [overrides, setOverrides] = useState<string[]>([]);
   const [tomlText, setTomlText] = useState("");
   const [tomlDirty, setTomlDirty] = useState(false);
   const [tomlReady, setTomlReady] = useState(false);
@@ -59,13 +54,14 @@ export function GlobalSettingsPanel({ onClose, onSaved }: GlobalSettingsPanelPro
       .then((g) => {
         if (!cancelled) {
           setGlobalLlm(globalLlmFormFromSettings(g));
+          setThemeChoice(normalizeTheme(g.theme));
           setLoadError(null);
         }
       })
       .catch((e) => {
         const message = e instanceof Error ? e.message : String(e);
         if (!cancelled) {
-          setLoadError(message || "无法读取全局设置");
+          setLoadError(message || "Could not read global settings");
         }
       });
     return () => {
@@ -92,7 +88,7 @@ export function GlobalSettingsPanel({ onClose, onSaved }: GlobalSettingsPanelPro
       .catch((e) => {
         const message = e instanceof Error ? e.message : String(e);
         if (!cancelled) {
-          setLoadError(message || "无法读取 settings.toml");
+          setLoadError(message || "Could not read settings.toml");
           setTomlReady(false);
         }
       });
@@ -101,6 +97,10 @@ export function GlobalSettingsPanel({ onClose, onSaved }: GlobalSettingsPanelPro
     };
   }, [tab]);
 
+  useEffect(() => {
+    void invoke<string[]>("get_env_overrides").then(setOverrides);
+  }, []);
+
   const patchGlobalLlm = useCallback((patch: Partial<GlobalLlmFormState>) => {
     setGlobalLlm((prev) => ({ ...prev, ...patch }));
   }, []);
@@ -108,7 +108,7 @@ export function GlobalSettingsPanel({ onClose, onSaved }: GlobalSettingsPanelPro
   const trySetTab = useCallback(
     (next: SettingsTab) => {
       if (tab === TAB_TOML && tomlDirty && next === TAB_FORM) {
-        if (!window.confirm("未保存的 TOML 修改将丢失，是否切换到表单？")) {
+        if (!window.confirm("Unsaved TOML changes will be lost. Switch to the form?")) {
           return;
         }
         setTomlDirty(false);
@@ -135,7 +135,7 @@ export function GlobalSettingsPanel({ onClose, onSaved }: GlobalSettingsPanelPro
       setTomlReady(true);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      setError(message || "重新加载失败");
+      setError(message || "Reload failed");
     }
   };
 
@@ -143,12 +143,13 @@ export function GlobalSettingsPanel({ onClose, onSaved }: GlobalSettingsPanelPro
     setSaving(true);
     setError(null);
     try {
-      await invoke("save_global_settings", globalLlmFormToSavePayload(globalLlm));
+      await invoke("save_global_settings", { input: { ...globalLlmFormToSavePayload(globalLlm), theme } });
+      await publishTheme();
       onSaved?.();
       onClose();
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      setError(message || "保存失败");
+      setError(message || "Save failed");
     } finally {
       setSaving(false);
     }
@@ -160,11 +161,12 @@ export function GlobalSettingsPanel({ onClose, onSaved }: GlobalSettingsPanelPro
     try {
       await invoke(CMD_SAVE_GLOBAL_SETTINGS_RAW, { content: tomlText });
       setTomlDirty(false);
+      await publishTheme();
       onSaved?.();
       onClose();
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      setError(message || "保存失败");
+      setError(message || "Save failed");
     } finally {
       setSaving(false);
     }
@@ -199,50 +201,60 @@ export function GlobalSettingsPanel({ onClose, onSaved }: GlobalSettingsPanelPro
         <Dialog.Overlay className="radix-gs-overlay" />
         <Dialog.Content className={contentClass}>
           <div className="radix-gs-header">
-            <Dialog.Title className="radix-gs-title">全局设置</Dialog.Title>
-            <Dialog.Close type="button" className="radix-gs-close" aria-label="关闭">
+            <Dialog.Title className="radix-gs-title">Settings</Dialog.Title>
+            <Dialog.Close type="button" className="radix-gs-close" aria-label="Close">
               ×
             </Dialog.Close>
           </div>
 
           <Tabs.Root className="radix-gs-tabs-root" value={tab} onValueChange={onTabsValueChange}>
-            <Tabs.List className="radix-gs-tabs-list" aria-label="视图">
+            <Tabs.List className="radix-gs-tabs-list" aria-label="View">
               <Tabs.Trigger className="radix-gs-tabs-trigger" value={TAB_FORM}>
-                表单
+                Form
               </Tabs.Trigger>
               <Tabs.Trigger className="radix-gs-tabs-trigger" value={TAB_TOML}>
-                settings.toml（Monaco）
+                settings.toml
               </Tabs.Trigger>
             </Tabs.List>
 
             <div className="radix-gs-scroll">
               <Dialog.Description className="radix-gs-meta">
-                配置文件路径 <code>{GLOBAL_SETTINGS_PATH_LABEL}</code>
-                <br />
-                本机明文存储，请勿提交到 Git。
+                Saved in plain text to <code>{GLOBAL_SETTINGS_PATH_LABEL}</code>
               </Dialog.Description>
-
-              <div className="radix-gs-callout" role="note">
-                若已设置下列环境变量，将<strong>优先于</strong>文件中的值：
-                <br />
-                <code>{XUANWU_OMLX_URL_ENV}</code>、<code>{XUANWU_OMLX_API_KEY_ENV}</code>、
-                <code>{XUANWU_OMLX_MODEL_ENV}</code>、<code>{XUANWU_OLLAMA_URL_ENV}</code>、
-                <code>{XUANWU_OLLAMA_API_KEY_ENV}</code>、<code>{XUANWU_OLLAMA_MODEL_ENV}</code>
-              </div>
 
               {loadError ? (
                 <p className="radix-gs-alert" role="alert">
-                  加载问题：{loadError}
+                  Could not load: {loadError}
                 </p>
               ) : null}
 
               <Tabs.Content value={TAB_FORM}>
-                <GlobalLlmSettingsFields state={globalLlm} onPatch={patchGlobalLlm} />
+                <fieldset className="radix-gs-group">
+                  <legend>Appearance</legend>
+                  <div className="radix-gs-field">
+                    <label className="radix-gs-label" htmlFor="settings-theme">
+                      Theme
+                    </label>
+                    <select
+                      id="settings-theme"
+                      className="radix-gs-input"
+                      value={theme}
+                      onChange={(e) => setThemeChoice(normalizeTheme(e.target.value))}
+                    >
+                      {THEMES.map((t) => (
+                        <option key={t.value} value={t.value}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </fieldset>
+                <GlobalLlmSettingsFields state={globalLlm} onPatch={patchGlobalLlm} overrides={overrides} />
               </Tabs.Content>
 
               <Tabs.Content value={TAB_TOML}>
                 <p className="radix-gs-monaco-hint">
-                  保存前由后端校验 TOML；高亮为 YAML 模式（近似键值）。未保存切换回表单将询问确认。
+                  TOML is checked before saving.
                 </p>
                 <div className="radix-gs-monaco-toolbar">
                   <button
@@ -250,11 +262,11 @@ export function GlobalSettingsPanel({ onClose, onSaved }: GlobalSettingsPanelPro
                     className="radix-gs-btn"
                     onClick={() => void handleReloadToml()}
                   >
-                    从磁盘重新加载
+                    Reload from disk
                   </button>
-                  {tomlDirty ? <span className="radix-gs-dirty">未保存</span> : null}
+                  {tomlDirty ? <span className="radix-gs-dirty">Unsaved</span> : null}
                 </div>
-                <Suspense fallback={<div className="radix-gs-monaco-loading">加载 Monaco 编辑器…</div>}>
+                <Suspense fallback={<div className="radix-gs-monaco-loading">Loading editor…</div>}>
                   <GlobalSettingsMonacoEditor value={tomlText} onChange={onTomlChange} />
                 </Suspense>
               </Tabs.Content>
@@ -270,7 +282,7 @@ export function GlobalSettingsPanel({ onClose, onSaved }: GlobalSettingsPanelPro
           <div className="radix-gs-footer">
             <Dialog.Close asChild>
               <button type="button" className="radix-gs-btn">
-                取消
+                Cancel
               </button>
             </Dialog.Close>
             <button
@@ -279,7 +291,7 @@ export function GlobalSettingsPanel({ onClose, onSaved }: GlobalSettingsPanelPro
               onClick={() => void handlePrimarySave()}
               disabled={saving || (tab === TAB_TOML && (!tomlReady || !tomlDirty))}
             >
-              {saving ? "保存中…" : tab === TAB_TOML ? "保存 TOML" : "保存"}
+              {saving ? "Saving…" : tab === TAB_TOML ? "Save TOML" : "Save"}
             </button>
           </div>
         </Dialog.Content>

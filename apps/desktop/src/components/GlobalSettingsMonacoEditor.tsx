@@ -1,3 +1,4 @@
+import { defineMonacoThemes, useTheme } from "../lib/theme";
 import Editor from "@monaco-editor/react";
 
 /** Monaco 无内置 TOML；yaml 高亮对 `key = "value"` 仍有一定可读性。 */
@@ -14,12 +15,14 @@ export interface GlobalSettingsMonacoEditorProps {
  * 内嵌 Monaco，编辑 ~/.xuanwu/settings.toml 原文。
  */
 export default function GlobalSettingsMonacoEditor({ value, onChange }: GlobalSettingsMonacoEditorProps) {
+  const theme = useTheme();
   return (
     <div className="radix-gs-monaco-wrap">
       <Editor
         height={GLOBAL_SETTINGS_MONACO_HEIGHT}
         defaultLanguage={GLOBAL_SETTINGS_MONACO_LANGUAGE}
-        theme="vs-dark"
+        theme={theme}
+      beforeMount={defineMonacoThemes}
         value={value}
         onChange={(v) => onChange(v ?? "")}
         options={{

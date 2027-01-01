@@ -1,18 +1,14 @@
 # RFC 0007: RFC Authoring & Change Policy (No Mono-RFCs)
 
-- **Status**: Draft
+**Status:** Implemented
 - **Created**: 2026-03-29
 - **Revision**: 0.2
-
-### Revision 0.2 — 2026-10-03
-
-- Update project identity references to **Baize**; legacy `xuanwu` names remain when they identify compatibility contracts.
 
 ---
 
 ## 📖 Summary
 
-This RFC defines **how** we write and extend Request for Comments in **Baize**. It is **meta**: it does not specify product behavior itself. Goal: every **user-facing request**, **architectural fix**, or **new contract** (API, persistence, agent semantics) is **traceable** in a **small, focused** RFC—**not** folded into a single growing “mega” document.
+This RFC defines **how** we write and extend Request for Comments in **Xuanwu**. It is **meta**: it does not specify product behavior itself. Goal: every **user-facing request**, **architectural fix**, or **new contract** (API, persistence, agent semantics) is **traceable** in a **small, focused** RFC—**not** folded into a single growing “mega” document.
 
 ---
 
@@ -26,7 +22,7 @@ A concern is a coherent slice someone can **review**, **implement**, and **test*
 
 When a feature or fix introduces a **new** topic not owned by an existing RFC:
 
-- Create **`docs/rfc/NNNN-short-slug.md`** with the **next free number**.
+- Create **`.spec/rfc/NNNN-short-slug.md`** with the **next free number**.
 - Add a row to **`ROADMAP.md`** (RFC index tables).
 - Cross-link from older RFCs only with *See RFC NNNN*—don’t paste full duplicate spec.
 
@@ -71,4 +67,4 @@ The live **index** of topic → RFC is **`ROADMAP.md`** (RFC section). This poli
 
 ## 📅 Implementation
 
-This meta-RFC is **process**; “implementation” = contributors follow it when adding `docs/rfc/*.md`.
+This meta-RFC is **process**; “implementation” = contributors follow it when adding `.spec/rfc/*.md`.

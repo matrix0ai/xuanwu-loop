@@ -14,18 +14,18 @@ export const LLM_PROVIDER_OPTIONS: ReadonlyArray<{
 }> = [
   {
     value: LLM_PROVIDER_AUTO,
-    label: "自动（推荐）",
-    description: "依次尝试 oMLX → Ollama",
+    label: "Auto (recommended)",
+    description: "oMLX first, then Ollama",
   },
   {
     value: LLM_PROVIDER_OMLX,
     label: "oMLX",
-    description: "优先使用 oMLX 本地推理后端",
+    description: "Prefer oMLX",
   },
   {
     value: LLM_PROVIDER_OLLAMA,
     label: "Ollama",
-    description: "优先使用 Ollama 本地推理后端",
+    description: "Prefer Ollama",
   },
 ];
 

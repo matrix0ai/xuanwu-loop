@@ -13,7 +13,7 @@ interface TaskComposerProps {
 }
 
 /**
- * RFC 0011：多行任务草稿、Shift+Enter 提交、`@` 路径补全。
+ * RFC 0011：多行任务草稿、⌘/Ctrl+Enter 提交、`@` 路径补全。
  * 未使用第三方 Mention 组件：原生 `<textarea>` + 覆盖列表，避免依赖与包体膨胀。
  */
 export function TaskComposer({
@@ -124,7 +124,7 @@ export function TaskComposer({
       });
       return;
     }
-    if (atOpen && e.key === "Enter" && !e.shiftKey) {
+    if (atOpen && e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
       if (filtered.length > 0) {
         e.preventDefault();
         if (filtered[highlight]) pickPath(filtered[highlight]);
@@ -136,7 +136,7 @@ export function TaskComposer({
       setAtOpen(false);
       return;
     }
-    if (e.key === "Enter" && e.shiftKey) {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       onEnqueue();
     }
@@ -149,9 +149,9 @@ export function TaskComposer({
           ref={taRef}
           className="rich-input"
           id="task-composer-draft"
-          aria-label="新任务草稿：首行为标题，其余为备注。Shift+Enter 加入队列并自动运行（空闲时）。"
+          aria-label="New task. The first line is the title, the rest are notes. Cmd or Ctrl plus Enter queues it."
           aria-describedby="task-composer-hint"
-          placeholder="首行标题，其余为备注。输入 @ 可补全文件路径。Shift+Enter 提交。"
+          placeholder="Title on the first line, notes below. @ completes a file path."
           value={draft}
           onChange={(e) => {
             onDraftChange(e.target.value);
@@ -167,12 +167,12 @@ export function TaskComposer({
         {atOpen ? (
           <ul className="at-picker" role="listbox" aria-busy={pathsLoading}>
             {pathsLoading ? (
-              <li className="at-picker-item at-picker-muted">正在加载工作区路径…</li>
+              <li className="at-picker-item at-picker-muted">Loading paths…</li>
             ) : pathsError ? (
-              <li className="at-picker-item at-picker-muted">无法加载路径列表（请检查工作区权限）</li>
+              <li className="at-picker-item at-picker-muted">Could not load paths. Check folder permissions.</li>
             ) : filtered.length === 0 ? (
               <li className="at-picker-item at-picker-muted">
-                {atFilter ? "无匹配路径" : paths.length === 0 ? "工作区内无可用文件路径" : "无匹配路径"}
+                {atFilter ? "No matching path" : paths.length === 0 ? "No files in this project" : "No matching path"}
               </li>
             ) : (
               filtered.map((p, i) => (
@@ -194,16 +194,16 @@ export function TaskComposer({
         ) : null}
       </div>
       <p id="task-composer-hint" className="task-composer-hint">
-        Shift+Enter 加入队列；空闲时保存后会自动 refine + 注入。当前文件：
+        ⌘/Ctrl+Enter adds it to the queue. Current file: 
         {activeFilePath ? (
           <code className="task-composer-file">{activeFilePath}</code>
         ) : (
-          <span className="task-composer-muted">（在资源管理器点击文件）</span>
+          <span className="task-composer-muted">click one in the explorer</span>
         )}
       </p>
       <div className="input-toolbar">
         <button type="button" onClick={insertCurrentFile} disabled={!activeFilePath}>
-          @当前文件
+          @current file
         </button>
         <button type="button" onClick={onEnqueue}>
           Add Task

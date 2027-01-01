@@ -1,12 +1,13 @@
 # RFC 0004: Persistence — Workspace `.xuanwu/` & Global `~/.xuanwu/`
 
-- **Status**: Draft
+**Status:** Implemented
 - **Created**: 2026-03-29
 - **Revision**: 0.3 (Point to RFC 0006 for LLM semantics — this RFC only *stores* values)
 
-> **Pending change (Draft):** RFC 0013 replaces `task.toml` with `task.json`; RFC 0017 adds `~/.xuanwu/repos.json`. The text below describes current behavior until then.
 
 ---
+
+> **Closing note (2026-12-31):** Tasks are stored in `.xuanwu/task.json` (RFC 0013), not `task.toml`. The repo list is `~/.xuanwu/repos.json` (RFC 0017).
 
 ## 📖 Summary
 

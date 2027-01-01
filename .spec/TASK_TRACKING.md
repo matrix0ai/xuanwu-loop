@@ -52,7 +52,7 @@ Granular work items are grouped by **user-facing function** and the **RFC that o
 | PTY-ready retry | Runner trigger § | Done (`Terminal` → `try_run_task_queue` after spawn; RFC 0009) |
 | `get_ai_driver_state` → `AIDriverLog` mount hydrate | 0005 log + 0003 ring | Done |
 
-**UI composer** (`@`, Shift+Enter, rich box) → **[RFC 0011](rfc/0011-task-input-rich-references.md)** (orthogonal).
+**UI composer** (`@`, Shift+Enter, rich box) → **[RFC 0011](rfc/completed/0011-task-input-rich-references.md)** (orthogonal).
 
 ---
 
@@ -116,12 +116,24 @@ _Move rows here when done end-to-end per RFC acceptance._
 
 - (none recorded yet)
 
-## Active
+## Done
+- [x] Implement RFC 0012: Loop manager (Umbrella) (RFC 0012)
+  - [x] Implement RFC 0013: Task file, turn limit and schedule (child of 0012) (RFC 0013)
+  - [x] Implement RFC 0014: Xuanwu agent: decisions via CLI runtime (child of 0012) (RFC 0014)
+  - [x] Implement RFC 0015: tmux sessions and libghostty-vt screen state (child of 0012) (RFC 0015)
+- [x] Implement RFC 0016: Project window layout (RFC 0016)
+- [x] Implement RFC 0017: Multiple project windows and repo list (RFC 0017)
+- [x] Implement RFC 0018: Agent access through MCP and skill (RFC 0018)
+- [x] Implement RFC 0019: Xuanwu theme: Han lacquer, switchable (RFC 0019)
+- [x] Implement RFC 0001: Core Shell — PTY Session & Desktop Bridge (RFC 0001)
+- [x] Implement RFC 0004: Persistence — Workspace `.xuanwu/` & Global `~/.xuanwu/` (RFC 0004)
+- [x] Implement RFC 0005: AI Driver Agent — Observation, Decisions, Task Queue & Log (RFC 0005)
+- [x] Implement RFC 0006: Local LLM Backends — oMLX (OpenAI-Compatible) & Ollama (RFC 0006)
+- [x] Implement RFC 0008: In-App Global Settings UI (RFC 0008)
+- [x] Implement RFC 0010: AI Driver — Prompt Contracts & Agentic Patterns (RFC 0010)
+- [x] Implement RFC 0011: Task Panel — Rich Composer, `@` File References, Keyboard Submit (RFC 0011)
+- [x] Implement RFC 0002: Claude CLI (claude-code) Engineering Specification (RFC 0002) — superseded by 0014, not built as written
+- [x] Implement RFC 0003: Tauri MCP Server for AI-Driven Debugging (RFC 0003) — superseded by 0018, not built as written
+- [x] Implement RFC 0009: Task Queue — Idle Dequeue, oMLX-First Refine, PTY Inject (RFC 0009) — superseded by 0014, not built as written
+- [x] Implement RFC 0007: RFC Authoring & Change Policy (No Mono-RFCs) (RFC 0007)
 
-- [ ] Implement RFC 0012: Loop manager (Umbrella) (RFC 0012)
-  - [ ] Implement RFC 0013: Task file, turn limit and schedule (child of 0012) (RFC 0013)
-  - [ ] Implement RFC 0014: Xuanwu agent: decisions via CLI runtime (child of 0012) (RFC 0014)
-  - [ ] Implement RFC 0015: tmux sessions and libghostty-vt screen state (child of 0012) (RFC 0015)
-- [ ] Implement RFC 0016: Project window layout (RFC 0016)
-- [ ] Implement RFC 0017: Multiple project windows and repo list (RFC 0017)
-- [ ] Implement RFC 0018: Agent access through MCP and skill (RFC 0018)

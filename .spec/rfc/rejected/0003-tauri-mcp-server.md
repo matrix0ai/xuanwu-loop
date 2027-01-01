@@ -1,12 +1,13 @@
 # RFC 0003: Tauri MCP Server for AI-Driven Debugging
 
-- **Status**: Draft
+**Status:** Superseded
 - **Created**: 2026-03-29
 - **Revision**: 0.2
 
-> **Pending change (Draft):** RFC 0018 adds write tools, a token file and a skill on top of this bridge.
 
 ---
+
+> **Closing note (2026-12-31):** Superseded by 0018, which defines the current bridge, token file and MCP tools.
 
 ## 📖 Summary
 

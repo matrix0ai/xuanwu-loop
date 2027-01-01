@@ -1,6 +1,6 @@
 # RFC 0006: Local LLM Backends — oMLX (OpenAI-Compatible) & Ollama
 
-- **Status**: Draft
+**Status:** Implemented
 - **Created**: 2026-03-29
 - **Revision**: 0.1
 

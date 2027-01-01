@@ -4,6 +4,9 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import App from "./App";
 import { RepoList } from "./components/RepoList";
 import "./App.css";
+import { initTheme } from "./lib/theme";
+
+void initTheme();
 
 const isRepoList = getCurrentWebviewWindow().label === "main";
 

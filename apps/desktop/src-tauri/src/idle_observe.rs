@@ -87,6 +87,7 @@ pub fn spawn_idle_heartbeat_if_enabled<R: Runtime>(app: AppHandle<R>, sessions: 
                         auto_replied: None,
                         task_id: None,
                         phase: Some("observe".to_string()),
+                        at: None,
                     },
                 );
             } else {
@@ -119,6 +120,7 @@ pub fn spawn_idle_heartbeat_if_enabled<R: Runtime>(app: AppHandle<R>, sessions: 
                             auto_replied: None,
                             task_id: None,
                             phase: phase_row,
+                            at: None,
                         },
                     );
                 }
@@ -134,6 +136,7 @@ pub fn spawn_idle_heartbeat_if_enabled<R: Runtime>(app: AppHandle<R>, sessions: 
                     auto_replied: None,
                     task_id: None,
                     phase: Some("observe".to_string()),
+                    at: None,
                 },
             );
         }

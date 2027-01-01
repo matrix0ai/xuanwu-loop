@@ -1,34 +1,31 @@
 # RFC 0001: Core Shell — PTY Session & Desktop Bridge
 
-- **Status**: Draft
+**Status:** Implemented
 - **Created**: 2026-03-29
-- **Revision**: 0.7 (**Baize app identity**; RFC index — task FIFO / refine / inject normative in **0009**, not 0005)
+- **Revision**: 0.8 (**Xuanwu app identity**; RFC index — task FIFO / refine / inject normative in **0009**, not 0005)
 
-> **Pending change (Draft):** RFC 0015 (tmux sessions) and RFC 0017 (one project window per repo) will change session ownership and routing. The text below describes current behavior until then.
 
 ---
 
+> **Closing note (2026-12-31):** Sessions now run in tmux on the private socket `-L xuanwu` (RFC 0015) and each repo has its own project window (RFC 0017). Those RFCs win where this text differs.
+
 ## 📖 Summary
 
-This RFC defines **only** the **Baize terminal core**: **Tauri v2** desktop shell, **portable-pty** sessions, window-scoped routing, and the minimal **IPC** between Rust and the React UI.
+This RFC defines **only** the **Xuanwu terminal core**: **Tauri v2** desktop shell, **portable-pty** sessions, window-scoped routing, and the minimal **IPC** between Rust and the React UI.
 
 It **does not** specify the AI Driver, task orchestration, or LLM HTTP contracts—those live in dedicated RFCs so each document stays **one concern**.
 
-### Revision 0.7 — 2026-10-03
+### Revision 0.8 (2026-12-31)
 
-- Rebrand desktop product to **Baize**; macOS application bundle is **`Baize.app`**.
-- Set Tauri bundle identifier to **`io.conouch.baize`**.
-- Keep existing `.xuanwu/`, `~/.xuanwu/`, `XUANWU_*`, and `@xuanwu/*` names as compatibility contracts; this identity change does not migrate user data or rename packages.
+- The rename to Baize (revision 0.7) is **rejected**. The product is **Xuanwu**.
 
 ## Application identity
 
 | Property | Value |
 | :--- | :--- |
-| Product/display name | `Baize` |
-| macOS bundle name | `Baize.app` |
-| Tauri bundle identifier | `io.conouch.baize` |
-
-The bundle identifier is the operating-system application identity. Changing it from `com.xuanwu.app` gives Baize a new OS identity; persisted workspace and global settings remain under `.xuanwu/` and `~/.xuanwu/` until a separate migration is specified.
+| Product/display name | `Xuanwu` |
+| macOS bundle name | `Xuanwu.app` |
+| Tauri bundle identifier | `com.xuanwu.app` |
 
 ---
 
